@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.bihexbium-dwarf-glitch"
+name = "Bihexbium Dwarf Glitch"
+kind = "transition"
+category = "Glitch"
+order = 344
+description = "A bihexbium dwarf shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

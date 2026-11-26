@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-yellow-breasted-buntings"
+name = "Slide Yellow-breasted Buntings"
+kind = "transition"
+category = "Slide"
+order = 560
+description = "The new shot slides in yellow-breasted buntings by yellow-breasted buntings, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

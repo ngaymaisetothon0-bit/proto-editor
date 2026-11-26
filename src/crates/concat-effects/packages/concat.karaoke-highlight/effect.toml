@@ -6,13 +6,13 @@ name = "Karaoke Highlight"
 kind = "effect"
 category = "Motion"
 order = 270
-description = "For a title clip: the word being spoken is tinted the highlight colour, and the important word stays tinted when one is named. With no words set, the picture passes through unchanged."
+description = "For a title clip: the word being spoken is tinted the highlight colour, and the important word stays tinted when one is named. With no words set, the picture passes through unchanged. Up to ten words - a Chinese cue of ten characters gets a boundary each."
 
 [[param]]
 key = "words"
 label = "Words"
 min = 0.0
-max = 3.0
+max = 10.0
 default = 0.0
 step = 1.0
 unit = ""
@@ -29,6 +29,69 @@ unit = ""
 [[param]]
 key = "boundary2"
 label = "Second boundary"
+min = 0.0
+max = 1.0
+default = 1.0
+step = 0.01
+unit = ""
+
+[[param]]
+key = "boundary3"
+label = "Third boundary"
+min = 0.0
+max = 1.0
+default = 1.0
+step = 0.01
+unit = ""
+
+[[param]]
+key = "boundary4"
+label = "Fourth boundary"
+min = 0.0
+max = 1.0
+default = 1.0
+step = 0.01
+unit = ""
+
+[[param]]
+key = "boundary5"
+label = "Fifth boundary"
+min = 0.0
+max = 1.0
+default = 1.0
+step = 0.01
+unit = ""
+
+[[param]]
+key = "boundary6"
+label = "Sixth boundary"
+min = 0.0
+max = 1.0
+default = 1.0
+step = 0.01
+unit = ""
+
+[[param]]
+key = "boundary7"
+label = "Seventh boundary"
+min = 0.0
+max = 1.0
+default = 1.0
+step = 0.01
+unit = ""
+
+[[param]]
+key = "boundary8"
+label = "Eighth boundary"
+min = 0.0
+max = 1.0
+default = 1.0
+step = 0.01
+unit = ""
+
+[[param]]
+key = "boundary9"
+label = "Ninth boundary"
 min = 0.0
 max = 1.0
 default = 1.0
@@ -66,7 +129,7 @@ unit = ""
 key = "important"
 label = "Important word"
 min = -1.0
-max = 2.0
+max = 9.0
 default = -1.0
 step = 1.0
 unit = ""

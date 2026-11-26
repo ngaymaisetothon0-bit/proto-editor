@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-evening-grosbeak"
+name = "Slide Evening Grosbeak"
+kind = "transition"
+category = "Slide"
+order = 622
+description = "The new shot slides in evening grosbeak by evening grosbeak, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

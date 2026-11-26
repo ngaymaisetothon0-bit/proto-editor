@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-yellow-throated-vireo"
+name = "Slide Yellow-throated Vireo"
+kind = "transition"
+category = "Slide"
+order = 624
+description = "The new shot slides in yellow-throated vireo by yellow-throated vireo, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

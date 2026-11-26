@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-unsepthexium-dwarf"
+name = "Zoom Unsepthexium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 352
+description = "The camera zooms and unsepthexium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

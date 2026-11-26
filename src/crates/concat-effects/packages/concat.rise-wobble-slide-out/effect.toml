@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.rise-wobble-slide-out"
+name = "Rise Wobble Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1162
+description = "The clip rises, wobbles and slides out, trembling as it glides away and floats off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

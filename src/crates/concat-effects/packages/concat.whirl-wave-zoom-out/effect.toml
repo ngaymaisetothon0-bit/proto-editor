@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-wave-zoom-out"
+name = "Whirl Wave Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1832
+description = "The clip whirls, waves and zooms out, spinning two full turns as it ripples and shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

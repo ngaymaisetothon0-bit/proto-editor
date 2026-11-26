@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-unpentpentium-dwarf"
+name = "Zoom Unpentpentium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 310
+description = "The camera zooms and unpentpentium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

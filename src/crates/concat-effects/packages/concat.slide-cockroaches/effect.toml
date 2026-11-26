@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-cockroaches"
+name = "Slide Cockroaches"
+kind = "transition"
+category = "Slide"
+order = 95
+description = "The new shot slides in cockroach by cockroach, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

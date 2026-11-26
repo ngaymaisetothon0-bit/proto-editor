@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-philippine-eagles"
+name = "Slide Philippine Eagles"
+kind = "transition"
+category = "Slide"
+order = 458
+description = "The new shot slides in philippine eagles by philippine eagles, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

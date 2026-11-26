@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-wood-storks"
+name = "Slide Wood Storks"
+kind = "transition"
+category = "Slide"
+order = 360
+description = "The new shot slides in wood storks by wood storks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

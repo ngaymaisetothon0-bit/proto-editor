@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-quadsexseptiumide-dissolve"
+name = "Zirconium Quadsexseptiumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 635
+description = "Zirconium quadsexseptiumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

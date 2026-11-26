@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-grey-plover"
+name = "Slide Grey Plover"
+kind = "transition"
+category = "Slide"
+order = 673
+description = "The new shot slides in grey plover by grey plover, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

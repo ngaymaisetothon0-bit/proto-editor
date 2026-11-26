@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-flash-zoom-drop-in"
+name = "Word Blur Flash Zoom Drop In"
+kind = "effect"
+category = "Motion"
+order = 913
+description = "Each word flashes into place, bursting three times bright, as it settles down from 150% size and drops in from above, sharpening out of a soft blur, one after another."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 1.0
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

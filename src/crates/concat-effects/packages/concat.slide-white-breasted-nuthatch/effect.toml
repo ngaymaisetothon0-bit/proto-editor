@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-breasted-nuthatch"
+name = "Slide White-breasted Nuthatch"
+kind = "transition"
+category = "Slide"
+order = 663
+description = "The new shot slides in white-breasted nuthatch by white-breasted nuthatch, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

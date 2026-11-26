@@ -20,7 +20,7 @@ pub use concat_host::media::{strip_window, window_span, window_start};
 use concat_host::playback::{Playback, PlaybackEvents};
 use concat_host::preview::Monitor;
 use concat_host::{AppDirs, media};
-use concat_speech::{Speech, Transcriber};
+use concat_speech::{Speech, Transcriber, Translator};
 
 use crate::gpu::Gpu;
 use crate::studio::{Models, Studio};
@@ -38,10 +38,12 @@ pub struct Host {
     pub exporter: Exporter,
     /// whisper.cpp, and its model downloads.
     pub transcriber: Arc<Transcriber>,
+    /// The English-to-Vietnamese translator, and its model.
+    pub translator: Arc<Translator>,
     /// VieNeu, and its model downloads.
     pub speech: Arc<Speech>,
     /// Titles painted to pictures, and the cache of them.
-    pub titles: concat_host::Titles,
+    pub titles: Arc<concat_host::Titles>,
     /// The cutout models, and the masks they find for the project's media.
     pub cutouts: Arc<concat_host::Cutouts>,
     /// The stabilization analysis, and the camera movement it measures.
@@ -72,7 +74,7 @@ impl Host {
         let dirs = AppDirs::locate()?;
         let _ = std::fs::create_dir_all(&dirs.config);
         Ok(Host {
-            titles: concat_host::Titles::new(&dirs),
+            titles: Arc::new(concat_host::Titles::new(&dirs)),
             cutouts: Arc::new(concat_host::Cutouts::new(&dirs.data)),
             stabilizers: Arc::new(concat_host::Stabilizers::new()),
             trackers: Arc::new(concat_host::Trackers::new()),
@@ -87,6 +89,7 @@ impl Host {
             },
             exporter: Exporter::new(),
             transcriber: Arc::new(Transcriber::new()),
+            translator: Arc::new(Translator::new()),
             speech: Arc::new(Speech::new()),
             server: None,
             open_projects: concat_api::OpenProjects::default(),
@@ -169,7 +172,18 @@ fn workers() -> &'static std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>> {
                             .unwrap_or_else(|poisoned| poisoned.into_inner())
                             .recv();
                         match job {
-                            Ok(job) => job(),
+                            Ok(job) => {
+                                // Temporary diagnostic for the 2026-11-20
+                                // open freeze: which worker job burns ~100s
+                                // with no log? Log any host job over a
+                                // second. Remove once the freeze is found.
+                                let started = std::time::Instant::now();
+                                job();
+                                let took = started.elapsed();
+                                if took.as_millis() > 1000 {
+                                    log::warn!("JOB_DIAG host took {:?}", took);
+                                }
+                            }
                             Err(_) => return,
                         }
                     }
@@ -284,6 +298,10 @@ fn deliver_then<T: Send + 'static>(
     let _ = slint::invoke_from_event_loop(move || {
         Shell::with(|shell, app| {
             if stale(epoch) {
+                // Temporary diagnostic for the 2026-11-20 white screen: a
+                // worker result was dropped as stale. Remove once it is
+                // found.
+                log::warn!("FRAME_DIAG stale drop: epoch {epoch:?}");
                 return;
             }
             {

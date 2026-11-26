@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.evening-glitch"
+name = "Evening Glitch"
+kind = "transition"
+category = "Glitch"
+order = 107
+description = "An evening shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

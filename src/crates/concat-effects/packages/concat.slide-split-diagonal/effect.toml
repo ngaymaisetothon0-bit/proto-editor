@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-split-diagonal"
+name = "Slide Split Diagonal"
+kind = "transition"
+category = "Slide"
+order = 39
+description = "The new shot splits in from two corners, meeting along the diagonal."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

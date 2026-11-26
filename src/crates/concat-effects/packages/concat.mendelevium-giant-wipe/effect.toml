@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.mendelevium-giant-wipe"
+name = "Mendelevium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 196
+description = "A mendelevium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

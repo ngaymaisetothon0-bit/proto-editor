@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-unocttrium-dwarf"
+name = "Zoom Unocttrium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 366
+description = "The camera zooms and unocttrium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

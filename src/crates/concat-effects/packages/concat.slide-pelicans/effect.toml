@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-pelicans"
+name = "Slide Pelicans"
+kind = "transition"
+category = "Slide"
+order = 159
+description = "The new shot slides in pelican by pelican, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

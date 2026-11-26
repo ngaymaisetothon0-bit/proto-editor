@@ -248,7 +248,11 @@ impl Segmenter {
 }
 
 /// The frame as the models read it: three planes of `0..=1`, red then
-/// green then blue, at `width` × `height`, nearest-sampled from the frame.
+/// green then blue, at `width` × `height`, bilinear-sampled from the frame
+/// so a downscale keeps the detail a nearest sample drops. The decoder
+/// already scales the picture to the model's size, so in the cutout's own
+/// run this is usually a one-to-one copy; the sampling still matters for
+/// any frame that arrives at another size.
 fn planes(frame: &Frame, width: u32, height: u32) -> Vec<f32> {
     let (fw, fh) = (frame.width() as usize, frame.height() as usize);
     let (width, height) = (width as usize, height as usize);
@@ -256,11 +260,22 @@ fn planes(frame: &Frame, width: u32, height: u32) -> Vec<f32> {
     let mut data = vec![0f32; 3 * width * height];
     for c in 0..3 {
         for y in 0..height {
-            let sy = (y * fh / height).min(fh - 1);
+            // The centre of the output pixel, in source pixels.
+            let sy = (y as f32 + 0.5) * fh as f32 / height as f32 - 0.5;
+            let y0 = sy.floor().max(0.0) as usize;
+            let y1 = (y0 + 1).min(fh - 1);
+            let fy = (sy - y0 as f32).clamp(0.0, 1.0);
             for x in 0..width {
-                let sx = (x * fw / width).min(fw - 1);
-                data[(c * height + y) * width + x] =
-                    f32::from(pixels[(sy * fw + sx) * BYTES_PER_PIXEL + c]) / 255.0;
+                let sx = (x as f32 + 0.5) * fw as f32 / width as f32 - 0.5;
+                let x0 = sx.floor().max(0.0) as usize;
+                let x1 = (x0 + 1).min(fw - 1);
+                let fx = (sx - x0 as f32).clamp(0.0, 1.0);
+                let at = |xx: usize, yy: usize| {
+                    f32::from(pixels[(yy * fw + xx) * BYTES_PER_PIXEL + c]) / 255.0
+                };
+                let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
+                let bottom = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
+                data[(c * height + y) * width + x] = top * (1.0 - fy) + bottom * fy;
             }
         }
     }
@@ -306,5 +321,21 @@ mod tests {
         assert_eq!(segmenter.input_size(1920, 1080), (512, 288));
         assert_eq!(segmenter.input_size(1080, 1920), (288, 512));
         assert_eq!(segmenter.input_size(1000, 1000), (512, 512));
+    }
+
+    #[test]
+    fn planes_samples_bilinearly_when_shrinking() {
+        // Four source pixels in a row, black to white: shrinking to two
+        // reads between them rather than picking one of each pair.
+        let mut frame = Frame::black(4, 1);
+        for (x, value) in [0u8, 85, 170, 255].iter().enumerate() {
+            let pixel = &mut frame.pixels_mut()[x * BYTES_PER_PIXEL..(x + 1) * BYTES_PER_PIXEL];
+            pixel[..3].copy_from_slice(&[*value, *value, *value]);
+        }
+        let planes = planes(&frame, 2, 1);
+        // The output centres sit halfway between the first pair and
+        // halfway between the second: 42.5 and 212.5 out of 255.
+        assert!((planes[0] - 42.5 / 255.0).abs() < 1e-6, "{}", planes[0]);
+        assert!((planes[1] - 212.5 / 255.0).abs() < 1e-6, "{}", planes[1]);
     }
 }

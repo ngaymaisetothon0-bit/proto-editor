@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-mediterranean-gulls"
+name = "Slide Mediterranean Gulls"
+kind = "transition"
+category = "Slide"
+order = 432
+description = "The new shot slides in mediterranean gulls by mediterranean gulls, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

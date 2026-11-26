@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-throated-kingfishers"
+name = "Slide White-throated Kingfishers"
+kind = "transition"
+category = "Slide"
+order = 606
+description = "The new shot slides in white-throated kingfishers by white-throated kingfishers, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

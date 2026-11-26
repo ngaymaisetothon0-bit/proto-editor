@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-reed-buntings"
+name = "Slide Reed Buntings"
+kind = "transition"
+category = "Slide"
+order = 561
+description = "The new shot slides in reed buntings by reed buntings, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

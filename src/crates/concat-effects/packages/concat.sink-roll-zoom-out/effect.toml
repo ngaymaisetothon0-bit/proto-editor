@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.sink-roll-zoom-out"
+name = "Sink Roll Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 886
+description = "The clip sinks, rolls and zooms out, turning sideways as it shrinks and settles off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

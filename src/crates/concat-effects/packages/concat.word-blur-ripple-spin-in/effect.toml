@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-ripple-spin-in"
+name = "Word Blur Ripple Spin In"
+kind = "effect"
+category = "Motion"
+order = 559
+description = "Each word spins in from -90 degrees while rippling like a ring spreading from the centre, sharpening out of a soft blur, one after another."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 1.0
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

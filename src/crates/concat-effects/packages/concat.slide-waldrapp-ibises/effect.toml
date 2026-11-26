@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-waldrapp-ibises"
+name = "Slide Waldrapp Ibises"
+kind = "transition"
+category = "Slide"
+order = 402
+description = "The new shot slides in waldrapp ibises by waldrapp ibises, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

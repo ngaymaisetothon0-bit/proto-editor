@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-pulse-spin-in"
+name = "Swing Pulse Spin In"
+kind = "effect"
+category = "Motion"
+order = 1689
+description = "The clip swings, pulses and spins in, rocking like a pendulum as it beats like a heartbeat and turns once over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,16 @@
+# Colours in the working space: linear light, 1.0 the white of an SDR
+# picture. A cut from one colour to another, and its middle pixel.
+
+[[probe]]
+name = "default"
+input = [0.8, 0.5, 0.3, 1]
+to = [0.05, 0.15, 0.4, 1]
+progress = 0.5
+expect = [0.16052246, 0.20153809, 0.38500977, 1.0]
+
+[[probe]]
+name = "early"
+input = [0.8, 0.5, 0.3, 1]
+to = [0.05, 0.15, 0.4, 1]
+progress = 0.2
+expect = [0.69873047, 0.45288086, 0.31323242, 1.0]

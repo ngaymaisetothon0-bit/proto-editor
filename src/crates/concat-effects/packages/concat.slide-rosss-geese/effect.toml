@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-rosss-geese"
+name = "Slide Ross's Geese"
+kind = "transition"
+category = "Slide"
+order = 314
+description = "The new shot slides in ross's geese by ross's geese, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

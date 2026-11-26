@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-wattled-starling"
+name = "Slide Wattled Starling"
+kind = "transition"
+category = "Slide"
+order = 707
+description = "The new shot slides in wattled starling by wattled starling, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

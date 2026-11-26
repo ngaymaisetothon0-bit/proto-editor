@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.halite-dissolve"
+name = "Halite Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 130
+description = "Halite flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

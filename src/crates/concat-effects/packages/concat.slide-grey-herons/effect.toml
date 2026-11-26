@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-grey-herons"
+name = "Slide Grey Herons"
+kind = "transition"
+category = "Slide"
+order = 374
+description = "The new shot slides in grey herons by grey herons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

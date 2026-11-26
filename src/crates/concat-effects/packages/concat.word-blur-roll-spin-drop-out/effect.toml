@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-roll-spin-drop-out"
+name = "Word Blur Roll Spin Drop Out"
+kind = "effect"
+category = "Motion"
+order = 892
+description = "Each word rolls away, turning once as it glides out, then spins a further -90 degrees as it drops away, blurring away, last word first, over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

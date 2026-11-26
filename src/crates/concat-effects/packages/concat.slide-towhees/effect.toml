@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-towhees"
+name = "Slide Towhees"
+kind = "transition"
+category = "Slide"
+order = 223
+description = "The new shot slides in towhees by towhees, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

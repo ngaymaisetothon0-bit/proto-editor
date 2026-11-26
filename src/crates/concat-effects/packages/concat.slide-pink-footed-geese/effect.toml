@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-pink-footed-geese"
+name = "Slide Pink-footed Geese"
+kind = "transition"
+category = "Slide"
+order = 312
+description = "The new shot slides in pink-footed geese by pink-footed geese, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

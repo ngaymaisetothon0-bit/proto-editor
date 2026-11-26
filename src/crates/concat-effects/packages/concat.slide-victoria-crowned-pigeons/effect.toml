@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-victoria-crowned-pigeons"
+name = "Slide Victoria Crowned Pigeons"
+kind = "transition"
+category = "Slide"
+order = 527
+description = "The new shot slides in victoria crowned pigeons by victoria crowned pigeons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-eclipse-flare-burst-halo-halo-core"
+name = "Dip to Eclipse Flare Burst Halo Halo Core"
+kind = "transition"
+category = "Basic"
+order = 594
+description = "The cut dips through the eclipse flare burst halo halo core, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.roll-sway-zoom-out"
+name = "Roll Sway Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1388
+description = "The clip rolls, sways and zooms out, turning a full circle as it rocks gently and shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

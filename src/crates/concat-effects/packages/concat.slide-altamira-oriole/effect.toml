@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-altamira-oriole"
+name = "Slide Altamira Oriole"
+kind = "transition"
+category = "Slide"
+order = 649
+description = "The new shot slides in altamira oriole by altamira oriole, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

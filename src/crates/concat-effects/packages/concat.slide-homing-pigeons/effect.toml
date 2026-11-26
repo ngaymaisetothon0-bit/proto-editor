@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-homing-pigeons"
+name = "Slide Homing Pigeons"
+kind = "transition"
+category = "Slide"
+order = 524
+description = "The new shot slides in homing pigeons by homing pigeons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

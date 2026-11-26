@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-penguins"
+name = "Slide Penguins"
+kind = "transition"
+category = "Slide"
+order = 205
+description = "The new shot slides in penguin by penguin, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

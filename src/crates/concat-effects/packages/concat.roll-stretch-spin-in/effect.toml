@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.roll-stretch-spin-in"
+name = "Roll Stretch Spin In"
+kind = "effect"
+category = "Motion"
+order = 1409
+description = "The clip rolls, stretches and spins in, turning a full circle as it pulls tall and turns once over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-sink-bounce-in"
+name = "Whirl Sink Bounce In"
+kind = "effect"
+category = "Motion"
+order = 1937
+description = "The clip whirls, sinks and bounces in, spinning two full turns as its hops settle and it settles into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-little-blue-penguins"
+name = "Slide Little Blue Penguins"
+kind = "transition"
+category = "Slide"
+order = 350
+description = "The new shot slides in little blue penguins by little blue penguins, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

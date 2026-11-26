@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-waxwings"
+name = "Slide Waxwings"
+kind = "transition"
+category = "Slide"
+order = 134
+description = "The new shot slides in waxwing by waxwing, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

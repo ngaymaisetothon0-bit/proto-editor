@@ -411,6 +411,13 @@ pub fn catalogue() -> Vec<Tool> {
             Summary,
         ),
         method(
+            "template_save",
+            "Save a project as a template",
+            "Packs an open project into a new template bundle - `path` (the project folder) and `name` (the template's name). Placeholder media become the template's slots; bundled assets travel with it. Returns the template's folder, name and slots.",
+            "template.save",
+            Raw,
+        ),
+        method(
             "export_start",
             "Start an export",
             "Starts rendering an open project's active timeline to `output` (an .mp4 path), as the window's Export does. Returns at once with a `job` id; follow it with `export_wait` or `export_status`. Optional: crf (quality, lower is better, 20 by default), preset (x264 speed, \"medium\"), width/height, rateNum/rateDen, codec (\"h264\", \"hevc\" or \"av1\"), tenBit, colorRange, hdr. One export runs at a time; another is refused as busy.",
@@ -752,12 +759,26 @@ fn mask(mut arguments: Value) -> Result<Request, ApiError> {
     )
 }
 
+/// A CJK ideograph - the twin of `concat_speech::cues::is_cjk`, kept here
+/// because this crate does not depend on `concat-speech`. If one changes,
+/// change the other.
+fn is_cjk(c: char) -> bool {
+    matches!(c as u32,
+        0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2A6DF)
+}
+
+/// Most words a karaoke highlight can follow: ten, the twin of
+/// `MAX_KARAOKE_WORDS` in the window's Captions pane.
+const MAX_KARAOKE_WORDS: usize = 10;
+
 /// `captions_add`: one batch of titles.
 /// The karaoke highlight for one caption, as the `effects` of its
 /// `addTextClip` op, or None for a plain caption. `words` are the
-/// (start, text) pairs the caller transcribed; the first three decide
+/// (start, text) pairs the caller transcribed; the first ten decide
 /// where the highlight moves, the longest word stays lit for the whole
 /// caption, and a word starting past the caption counts as its end.
+/// A Chinese cue has no important word: every one of its words is a
+/// single character, so "longest" means nothing there - see the twin.
 /// The twin of `karaoke_filter` in the window's Captions pane - if
 /// one changes, change the other.
 fn karaoke_filter_json(
@@ -770,18 +791,21 @@ fn karaoke_filter_json(
     if words.is_empty() || span <= 0.0 {
         return None;
     }
-    let words = &words[..words.len().min(3)];
-    let boundary = |i: usize| {
-        words
-            .get(i)
+    let words = &words[..words.len().min(MAX_KARAOKE_WORDS)];
+    let mut boundaries = [1.0; MAX_KARAOKE_WORDS - 1];
+    let mut prev = 0.0;
+    for (i, boundary) in boundaries.iter_mut().enumerate() {
+        let at = words
+            .get(i + 1)
             .map(|(word_start, _)| ((word_start - start) / span).clamp(0.0, 1.0))
             .unwrap_or(1.0)
-    };
-    let boundary1 = boundary(1);
-    let boundary2 = boundary(2).max(boundary1);
+            .max(prev);
+        *boundary = at;
+        prev = at;
+    }
     let (r, g, b) = karaoke_rgb(highlight);
     let mut important = -1.0;
-    if words.len() >= 2 {
+    if words.len() >= 2 && !words.iter().all(|(_, text)| text.chars().any(is_cjk)) {
         let mut longest = 0usize;
         for (i, (_, text)) in words.iter().enumerate() {
             let len = text.chars().count();
@@ -795,8 +819,15 @@ fn karaoke_filter_json(
         "id": "concat.karaoke-highlight",
         "params": {
             "words": words.len(),
-            "boundary1": boundary1,
-            "boundary2": boundary2,
+            "boundary1": boundaries[0],
+            "boundary2": boundaries[1],
+            "boundary3": boundaries[2],
+            "boundary4": boundaries[3],
+            "boundary5": boundaries[4],
+            "boundary6": boundaries[5],
+            "boundary7": boundaries[6],
+            "boundary8": boundaries[7],
+            "boundary9": boundaries[8],
             "highlight_r": r,
             "highlight_g": g,
             "highlight_b": b,
@@ -1150,6 +1181,10 @@ mod tests {
                 json!({ "template": "/t", "location": "/tmp", "name": "From", "fills": [{ "mediaId": "m1", "file": "/tmp/a.mp4" }] }),
             ),
             (
+                "template_save",
+                json!({ "path": "/tmp/Cut", "name": "Beat Sync Pro 9:16" }),
+            ),
+            (
                 "export_start",
                 json!({ "path": "/tmp/Cut", "output": "/tmp/cut.mp4", "crf": 23, "codec": "h264" }),
             ),
@@ -1271,6 +1306,27 @@ mod tests {
             .expect("one word");
         assert_eq!(junk["params"]["highlight_r"].as_f64(), Some(1.0));
         assert!((junk["params"]["highlight_g"].as_f64().unwrap() - 214.0 / 255.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn karaoke_follows_up_to_ten_words_and_marks_no_chinese_word_important() {
+        let words: Vec<(f64, String)> = (0..5)
+            .map(|i| (i as f64 * 0.2, format!("w{i}")))
+            .collect();
+        let filter = karaoke_filter_json(&words, 0.0, 1.0, "#ffd60a").expect("five words");
+        let params = &filter["params"];
+        assert_eq!(params["words"].as_f64(), Some(5.0));
+        assert!((params["boundary1"].as_f64().unwrap() - 0.2).abs() < 1e-9);
+        assert!((params["boundary4"].as_f64().unwrap() - 0.8).abs() < 1e-9);
+        assert_eq!(params["boundary5"].as_f64(), Some(1.0));
+        let chinese = karaoke_filter_json(
+            &[(0.0, "你".to_owned()), (0.15, "好".to_owned()), (0.3, "世".to_owned())],
+            0.0,
+            0.45,
+            "#ffd60a",
+        )
+        .expect("three characters");
+        assert_eq!(chinese["params"]["important"].as_f64(), Some(-1.0));
     }
 
     #[test]

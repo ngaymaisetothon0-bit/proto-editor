@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-semipalmated-plover"
+name = "Slide Semipalmated Plover"
+kind = "transition"
+category = "Slide"
+order = 676
+description = "The new shot slides in semipalmated plover by semipalmated plover, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

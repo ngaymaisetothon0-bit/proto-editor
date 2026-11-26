@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-northern-flicker-woodpeckers"
+name = "Slide Northern Flicker Woodpeckers"
+kind = "transition"
+category = "Slide"
+order = 507
+description = "The new shot slides in northern flicker woodpeckers by northern flicker woodpeckers, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

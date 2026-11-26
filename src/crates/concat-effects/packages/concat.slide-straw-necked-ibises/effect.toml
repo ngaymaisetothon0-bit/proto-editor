@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-straw-necked-ibises"
+name = "Slide Straw-necked Ibises"
+kind = "transition"
+category = "Slide"
+order = 399
+description = "The new shot slides in straw-necked ibises by straw-necked ibises, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

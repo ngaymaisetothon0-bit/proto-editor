@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.peach-spinel-red-blue"
+name = "Peach Spinel Red Blue"
+kind = "filter"
+category = "Color"
+order = 408
+intensity = "tone"
+description = "Peach Spinel red blue: vivid, rich and precious, a gem colour."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "gem"
+label = "Gem"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

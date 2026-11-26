@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-common-gulls"
+name = "Slide Common Gulls"
+kind = "transition"
+category = "Slide"
+order = 425
+description = "The new shot slides in common gulls by common gulls, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.flip-sink-zoom-in"
+name = "Flip Sink Zoom In"
+kind = "effect"
+category = "Motion"
+order = 1286
+description = "The clip flips, sinks and zooms in, turning like a card as it settles down and grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

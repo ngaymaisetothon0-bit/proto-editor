@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-cross"
+name = "Slide Cross"
+kind = "transition"
+category = "Slide"
+order = 52
+description = "The new shot slides in arm by arm, cross by cross."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

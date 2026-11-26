@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-burrowing-owls"
+name = "Slide Burrowing Owls"
+kind = "transition"
+category = "Slide"
+order = 342
+description = "The new shot slides in burrowing owls by burrowing owls, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

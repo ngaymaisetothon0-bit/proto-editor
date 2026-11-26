@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-unbibium-giant"
+name = "Zoom Unbibium Giant"
+kind = "transition"
+category = "Zoom"
+order = 263
+description = "The camera zooms and unbibium giants into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

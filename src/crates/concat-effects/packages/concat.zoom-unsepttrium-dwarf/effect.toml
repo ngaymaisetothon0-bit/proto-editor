@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-unsepttrium-dwarf"
+name = "Zoom Unsepttrium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 346
+description = "The camera zooms and unsepttrium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-drop-glow-in"
+name = "Whirl Drop Glow In"
+kind = "effect"
+category = "Motion"
+order = 2069
+description = "The clip whirls, drops and glows in, spinning two full turns as its light fades to normal and it falls into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

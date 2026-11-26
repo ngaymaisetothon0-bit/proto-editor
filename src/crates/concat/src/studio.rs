@@ -639,6 +639,9 @@ pub struct Models {
     pub stage: Rc<VecModel<StageItemData>>,
     pub guides: Rc<VecModel<StageGuideData>>,
     pub media: Rc<VecModel<MediaItemData>>,
+    /// The Stickers page's photo stickers, by group.
+    pub stickers_emphasis: Rc<VecModel<StickerCardData>>,
+    pub stickers_reaction: Rc<VecModel<StickerCardData>>,
     pub video_effects: Rc<VecModel<EffectData>>,
     pub audio_effects: Rc<VecModel<EffectData>>,
     /// The catalogue's shelves, one list per kind, and the shelf labels.
@@ -646,6 +649,8 @@ pub struct Models {
     pub catalogue_filters: Rc<VecModel<CatalogueEntryData>>,
     /// The looks made from tables, for the Adjustments page's LUTs shelf.
     pub catalogue_luts: Rc<VecModel<CatalogueEntryData>>,
+    /// The template library, for the Templates page's gallery.
+    pub templates: Rc<VecModel<CatalogueEntryData>>,
     pub catalogue_audio: Rc<VecModel<CatalogueEntryData>>,
     pub catalogue_transitions: Rc<VecModel<CatalogueEntryData>>,
     pub effect_groups: Rc<VecModel<SharedString>>,
@@ -693,6 +698,7 @@ pub struct Models {
     pub bar: Rc<VecModel<MenuItemData>>,
     /// The sheets' option lists: what is installed, and who can speak.
     pub caption_models: Rc<VecModel<SharedString>>,
+    pub caption_languages: Rc<VecModel<SharedString>>,
     pub speech_models: Rc<VecModel<SharedString>>,
     pub speech_model_details: Rc<VecModel<SharedString>>,
     pub speakers: Rc<VecModel<SharedString>>,
@@ -739,11 +745,14 @@ impl Models {
             stage: Rc::new(VecModel::default()),
             guides: Rc::new(VecModel::default()),
             media: Rc::new(VecModel::default()),
+            stickers_emphasis: Rc::new(VecModel::default()),
+            stickers_reaction: Rc::new(VecModel::default()),
             video_effects: Rc::new(VecModel::default()),
             audio_effects: Rc::new(VecModel::default()),
             catalogue_effects: Rc::new(VecModel::default()),
             catalogue_filters: Rc::new(VecModel::default()),
             catalogue_luts: Rc::new(VecModel::default()),
+            templates: Rc::new(VecModel::default()),
             catalogue_audio: Rc::new(VecModel::default()),
             catalogue_transitions: Rc::new(VecModel::default()),
             effect_groups: Rc::new(VecModel::default()),
@@ -772,6 +781,7 @@ impl Models {
             menu: Rc::new(VecModel::default()),
             bar: Rc::new(VecModel::default()),
             caption_models: Rc::new(VecModel::default()),
+            caption_languages: Rc::new(VecModel::default()),
             speech_models: Rc::new(VecModel::default()),
             speech_model_details: Rc::new(VecModel::default()),
             speakers: Rc::new(VecModel::default()),
@@ -840,6 +850,11 @@ pub struct Studio {
     /// Unsaved changes, and the timer that writes them.
     dirty: bool,
     autosave: slint::Timer,
+    /// Temporary diagnostic for the 2026-11-20 open freeze: a watchdog
+    /// on the event loop. It ticks every second; a gap over 3s means the
+    /// main thread was stalled. Remove once the freeze is found.
+    main_watchdog: slint::Timer,
+    last_main_tick: std::time::Instant,
 
     // ── the bin ──
     pub media: crate::panes::media_bin::MediaBin,
@@ -952,6 +967,9 @@ pub struct Studio {
     /// Bumped when the library should show its Media page: a file the
     /// editor just made and put in the bin. See `Editor.media-jump-token`.
     pub media_jump: i32,
+    /// Bumped when the library should show its Templates page: the launch
+    /// screen's "From template" was used. See `Editor.templates-jump-token`.
+    pub templates_jump: i32,
     /// A look being shown before it is laid down: the filter's id. It is
     /// drawn into the frames the monitor asks for as a layer over the whole
     /// picture, and nowhere else - the timeline does not have it until the
@@ -996,6 +1014,10 @@ pub struct Studio {
     /// read from disk each time would be the slowest thing in the window.
     /// A card not drawn yet is kept as no picture until it arrives.
     look_art: std::cell::RefCell<HashMap<String, slint::Image>>,
+    /// Every template's poster, by bundle path, loaded once - the shelves
+    /// are rebuilt on every publish and a picture read from disk each
+    /// time would be the slowest thing in the window.
+    template_art: std::cell::RefCell<HashMap<String, slint::Image>>,
     /// Where each picture package's card is kept, by package id; see
     /// `concat_host::cards`. Planned whenever the catalogue loads.
     card_paths: HashMap<String, std::path::PathBuf>,
@@ -2460,6 +2482,8 @@ impl Studio {
             empty: Project::new(),
             dirty: false,
             autosave: slint::Timer::default(),
+            main_watchdog: slint::Timer::default(),
+            last_main_tick: std::time::Instant::now(),
             media: crate::panes::media_bin::MediaBin::default(),
             peaks: HashMap::new(),
             strips: HashMap::new(),
@@ -2511,6 +2535,7 @@ impl Studio {
             stage_guides: Vec::new(),
             inspector_jump: (0, "", ""),
             media_jump: 0,
+            templates_jump: 0,
             audition: None,
             revision: 0,
             flat: None,
@@ -2519,6 +2544,7 @@ impl Studio {
             commit_timer: slint::Timer::default(),
             shelf_stamp: std::cell::RefCell::new(None),
             look_art: std::cell::RefCell::new(HashMap::new()),
+            template_art: std::cell::RefCell::new(HashMap::new()),
             card_paths: HashMap::new(),
             cards_drawn: 0,
             cards_busy: false,
@@ -2573,6 +2599,25 @@ impl Studio {
         // would leave it on.
         studio.library[1].category = "All".to_owned();
         studio.library[1].group = -1;
+        // Temporary diagnostic for the 2026-11-20 open freeze: a watchdog
+        // on the event loop. Silent while the loop ticks; a gap over 3s
+        // logs once, so a stalled main thread shows up as one line.
+        // Remove once the freeze is found.
+        studio.main_watchdog.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_secs(1),
+            || {
+                crate::host::Shell::with(|shell, _app| {
+                    let now = std::time::Instant::now();
+                    let mut studio = shell.studio.borrow_mut();
+                    let gap = now.duration_since(studio.last_main_tick);
+                    if gap.as_millis() > 3000 {
+                        log::warn!("MAIN_DIAG loop stalled for {:?}", gap);
+                    }
+                    studio.last_main_tick = now;
+                });
+            },
+        );
         studio
     }
 
@@ -2974,10 +3019,20 @@ impl Studio {
 
     /// The bookkeeping every change to the edit needs: the caches that
     /// follow the document, the autosave, the monitor and the mix.
+    ///
+    /// Timing diagnostic (AutoSub freeze, 2026-11-20): each step is
+    /// timed and the breakdown is logged when one call runs long, so
+    /// the app log says which step the apply run is stuck in. The
+    /// Editor side is already cleared (264 calls in 11ms), so the
+    /// freeze lives here or above. Remove once the freeze is fixed.
     fn after_change(&mut self) {
+        let t0 = std::time::Instant::now();
         self.dirty = true;
         self.revision += 1;
+        let t_rows = std::time::Instant::now();
         self.assign_media_rows();
+        let rows = t_rows.elapsed();
+        let t_surv = std::time::Instant::now();
         let survivors: HashSet<String> = self
             .timeline()
             .clips
@@ -2985,13 +3040,35 @@ impl Studio {
             .map(|clip| clip.id.clone())
             .collect();
         self.selection.retain(|id| survivors.contains(id));
+        let surv = t_surv.elapsed();
+        let t_save = std::time::Instant::now();
         self.schedule_autosave();
+        let save = t_save.elapsed();
+        let t_audio = std::time::Instant::now();
         self.sync_audio();
+        let audio = t_audio.elapsed();
+        let t_art = std::time::Instant::now();
         self.request_media_art();
+        let art = t_art.elapsed();
+        let t_prev = std::time::Instant::now();
         self.request_preview();
+        let prev = t_prev.elapsed();
+        let t_cut = std::time::Instant::now();
         self.ensure_cutouts();
+        let cut = t_cut.elapsed();
+        let t_stab = std::time::Instant::now();
         self.ensure_stabilizers();
+        let stab = t_stab.elapsed();
+        let t_reg = std::time::Instant::now();
         self.ensure_regions();
+        let reg = t_reg.elapsed();
+        let total = t0.elapsed();
+        if total.as_millis() >= 50 {
+            log::info!(
+                "after_change {:?} total (rows {:?}, survivors {:?}, autosave {:?}, audio {:?}, art {:?}, preview {:?}, cutouts {:?}, stabilizers {:?}, regions {:?})",
+                total, rows, surv, save, audio, art, prev, cut, stab, reg
+            );
+        }
     }
 
     pub fn undo(&mut self) {
@@ -3097,13 +3174,61 @@ impl Studio {
     /// What the monitor draws at the playhead: the document flattened with
     /// its titles, plus the frame's own additions - a look being shown, a
     /// cutout being painted - and the session's settings. None without a
-    /// project.
+    /// project. Titles are painted here, on this thread: the monitor's own
+    /// path uses [`Studio::preview_clips_deferred`] instead.
     pub fn preview_clips(
         &mut self,
     ) -> Option<(
         std::sync::Arc<Vec<concat_export::ExportClip>>,
         concat_project::DocumentSettings,
     )> {
+        self.preview_clips_inner(false)
+    }
+
+    /// [`Studio::preview_clips`] for the monitor, with the painting moved
+    /// off the UI thread: titles not painted yet are left out of this
+    /// frame, and a worker paints them, then the flat list is dropped and
+    /// the preview asked for again, so the titled frame follows. A whole
+    /// timeline of fresh captions painted here held the UI thread for
+    /// 2.6 s (2026-11-20); the monitor must never wait on paint.
+    pub fn preview_clips_deferred(
+        &mut self,
+    ) -> Option<(
+        std::sync::Arc<Vec<concat_export::ExportClip>>,
+        concat_project::DocumentSettings,
+    )> {
+        self.preview_clips_inner(true)
+    }
+
+    fn preview_clips_inner(
+        &mut self,
+        defer_titles: bool,
+    ) -> Option<(
+        std::sync::Arc<Vec<concat_export::ExportClip>>,
+        concat_project::DocumentSettings,
+    )> {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the
+        // Frame handler took 145s but try_from / clone / tail / texture_of
+        // are all innocent, so the stall is in a Request, not a Frame.
+        // Log this call if it is slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("REQUEST_STEP {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("preview_clips_inner", std::time::Instant::now());
+        // Temporary diagnostic, same freeze: record which path the slow
+        // call took (cold/warm, how many titles skipped) so the next log
+        // line says whether paint_titles_in_background was even called.
+        let diag_started = std::time::Instant::now();
+        let mut diag_cached = false;
+        let mut diag_skipped = 0usize;
+        let mut diag_echo = false;
+
         let session = self.session.as_ref()?;
         // A library file on the monitor: its clip alone, flattened once.
         if let Some(source) = self.source.as_ref() {
@@ -3114,6 +3239,8 @@ impl Studio {
         // had it. Same flattening the session does for itself, project
         // folder included: that is what names a cutout's masks, and
         // without it the monitor would show every cutout as shot.
+        // Temporary diagnostic, same freeze. Time the preamble.
+        let preamble_started = std::time::Instant::now();
         let project_dir = std::path::PathBuf::from(session.path());
         let (width, height) = self.output_size();
         // The flattening is the document's, not the frame's: kept between
@@ -3125,46 +3252,84 @@ impl Studio {
                 .flat
                 .as_ref()
                 .is_some_and(|(at, w, h, _)| *at == self.revision && *w == width && *h == height);
+        diag_cached = cached;
+        diag_echo = self.echo.is_some();
+        let preamble_took = preamble_started.elapsed();
+        if preamble_took.as_millis() > 1000 {
+            log::warn!("INNER_STEP preamble took {:?}", preamble_took);
+        }
         let clips = if cached {
             std::sync::Arc::clone(&self.flat.as_ref().expect("checked").3)
         } else {
+            // Temporary diagnostic, same freeze as monitor request.
+            // Time the flatten (runs only when the cache is cold).
+            let flat_started = std::time::Instant::now();
             let mut clips = concat_export::flatten::flatten_timeline_in(
                 self.project(),
                 None,
                 Some(&project_dir),
             );
+            let flat_took = flat_started.elapsed();
+            if flat_took.as_millis() > 1000 {
+                log::warn!("REQUEST_STEP flatten took {:?}", flat_took);
+            }
             // Titles, painted to pictures and rejoined; see concat-host's titles.
             if self.echo.is_some() {
                 // A change in flight: the titles are painted in memory at
-                // the monitor's size and handed to it as pixels - no file
-                // per pointer step - and the blocks they report are scaled
-                // back up to the output's terms, which the stage measures
-                // in. Nothing is written until the change is committed.
-                let (shown_w, shown_h) = crate::panes::monitor::MonitorPane::frame_size(
-                    self.quality_of(),
-                    (width, height),
-                );
-                let scale = f64::from(shown_w) / f64::from(width);
-                let up = |px: u32| (f64::from(px) / scale).round() as u32;
-                let up_off = |px: i32| (f64::from(px) / scale).round() as i32;
-                for title in self
-                    .host
-                    .titles
-                    .clips_live(self.project(), shown_w, shown_h)
-                {
-                    self.title_blocks.insert(
-                        title.clip_id,
-                        (
-                            (up(title.block.0), up(title.block.1)),
-                            (up_off(title.offset.0), up_off(title.offset.1)),
-                        ),
-                    );
+                // the output's size - the same size the defer branch
+                // paints to disk - so `already_painted` hits for every
+                // title that has not changed, and only a new or changed
+                // title is painted live. The blocks they report are
+                // already in the output's terms, which the stage measures
+                // in, so they go straight into `title_blocks` with no
+                // scaling back up. Nothing is written until the change is
+                // committed.
+                // Temporary diagnostic, same freeze. Time clips_live:
+                // the echo branch repaints every title live and nothing
+                // else measures it (the 144s burn hid here).
+                let live_started = std::time::Instant::now();
+                let live_titles =
+                    self.host.titles.clips_live(self.project(), width, height);
+                let live_took = live_started.elapsed();
+                if live_took.as_millis() > 1000 {
+                    log::warn!("INNER_STEP clips_live took {:?}", live_took);
+                }
+                for title in live_titles {
+                    self.title_blocks
+                        .insert(title.clip_id, (title.block, title.offset));
                     if let Some(frame) = title.frame {
                         self.host
                             .monitor
                             .hold_still(std::path::Path::new(&title.clip.path), frame);
                     }
                     clips.push(title.clip);
+                }
+            } else if defer_titles {
+                // Temporary diagnostic, same freeze as monitor request.
+                // Time clips_ready (it locks the title memo/live).
+                let ready_started = std::time::Instant::now();
+                let (titles, skipped) = self
+                    .host
+                    .titles
+                    .clips_ready(self.project(), width, height);
+                let ready_took = ready_started.elapsed();
+                if ready_took.as_millis() > 1000 {
+                    log::warn!("REQUEST_STEP clips_ready took {:?}", ready_took);
+                }
+                diag_skipped = skipped;
+                // Temporary diagnostic, same freeze. Time the title loop.
+                let loop_started = std::time::Instant::now();
+                for title in titles {
+                    self.title_blocks
+                        .insert(title.clip_id, (title.block, title.offset));
+                    clips.push(title.clip);
+                }
+                let loop_took = loop_started.elapsed();
+                if loop_took.as_millis() > 1000 {
+                    log::warn!("INNER_STEP title loop took {:?}", loop_took);
+                }
+                if skipped > 0 {
+                    self.paint_titles_in_background(width, height);
                 }
             } else {
                 for title in self.host.titles.clips(self.project(), width, height) {
@@ -3173,14 +3338,22 @@ impl Studio {
                     clips.push(title.clip);
                 }
             }
+            // Temporary diagnostic, same freeze. Time the assemble.
+            let assemble_started = std::time::Instant::now();
             let clips = std::sync::Arc::new(clips);
             if self.echo.is_none() {
                 self.flat = Some((self.revision, width, height, std::sync::Arc::clone(&clips)));
+            }
+            let assemble_took = assemble_started.elapsed();
+            if assemble_took.as_millis() > 1000 {
+                log::warn!("INNER_STEP assemble took {:?}", assemble_took);
             }
             clips
         };
         // The frame's own additions - a look being shown, a cutout being
         // painted - go on a copy, so the kept list stays the document's.
+        // Temporary diagnostic, same freeze. Time the own additions.
+        let own_started = std::time::Instant::now();
         let mut own: Option<Vec<concat_export::ExportClip>> = None;
         // The look being shown before it is laid down goes into this
         // frame only, as the layer it would be: over every track, the
@@ -3223,7 +3396,74 @@ impl Studio {
             }
         }
         let clips = own.map(std::sync::Arc::new).unwrap_or(clips);
-        Some((clips, session.settings()))
+        let own_took = own_started.elapsed();
+        if own_took.as_millis() > 1000 {
+            log::warn!("INNER_STEP own took {:?}", own_took);
+        }
+        // Temporary diagnostic, same freeze as above. Time the settings
+        // getter (the last untimed step in preview_clips_inner).
+        let settings_started = std::time::Instant::now();
+        let settings = session.settings();
+        let settings_took = settings_started.elapsed();
+        if settings_took.as_millis() > 1000 {
+            log::warn!("INNER_STEP session settings took {:?}", settings_took);
+        }
+        // Temporary diagnostic, same freeze. When the call was slow, say
+        // which path it took and whether any title was skipped (that is
+        // what decides whether paint_titles_in_background ran at all).
+        if diag_started.elapsed().as_millis() > 1000 {
+            log::warn!(
+                "INNER_STEP preview_clips_inner state cached={} skipped={} clips={} echo={}",
+                diag_cached,
+                diag_skipped,
+                clips.len(),
+                diag_echo
+            );
+        }
+        Some((clips, settings))
+    }
+
+    /// Paints the titles a deferred preview skipped, on a worker, and asks
+    /// for the preview again when they are done: the flat list is dropped
+    /// first, so the next preview sees the painted titles. A project that
+    /// closed meanwhile drops the result - `spawn_in_project` - and the
+    /// painting itself is never wasted: it is keyed by style, not by
+    /// project, so the next project showing the same words reuses it.
+    fn paint_titles_in_background(&self, width: u32, height: u32) {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the burn
+        // (143.9s) is inside preview_clips_inner but NOT the flatten and
+        // NOT clips_ready. paint_titles_in_background is the one untimed
+        // call left in the cold path. Log it if it is slow. Remove once
+        // the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("INNER_STEP {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("paint_titles_in_background", std::time::Instant::now());
+        let titles = std::sync::Arc::clone(&self.host.titles);
+        // Temporary diagnostic, same freeze as above. Time the deep
+        // Project clone (the spawn itself is an unbounded channel send
+        // and cannot block).
+        let clone_started = std::time::Instant::now();
+        let project = self.project().clone();
+        let clone_took = clone_started.elapsed();
+        if clone_took.as_millis() > 1000 {
+            log::warn!("INNER_STEP project clone took {:?}", clone_took);
+        }
+        spawn_in_project(
+            move || titles.paint_missing(&project, width, height),
+            move |studio, _, _, painted| {
+                if painted > 0 {
+                    studio.flat = None;
+                    studio.request_preview();
+                }
+            },
+        );
     }
 
     // ── playback ──
@@ -3975,6 +4215,20 @@ impl Studio {
                 duration: LAYER_DURATION,
                 row: 0,
             }),
+            // A photo sticker from the Stickers page: the sticker's id
+            // rides where a file's media id would, behind `sticker:`,
+            // and the label is what the lane will call it.
+            "sticker" => {
+                let sticker = concat_host::stickers::by_id(id)?;
+                Some(DropPlan {
+                    kind: ClipKind::Image,
+                    label: label.to_owned(),
+                    media: format!("sticker:{}", sticker.id),
+                    start: 0.0,
+                    duration: LAYER_DURATION,
+                    row: 0,
+                })
+            }
             // A sound from the Audio page: not in the bin yet, so its card
             // rides in `media` behind `sound:`, and the drop imports it.
             "sound" => {
@@ -4142,6 +4396,10 @@ impl Studio {
             self.place_card(card, Some(track_id), f64::from(plan.start));
             return;
         }
+        if let Some(id) = plan.media.strip_prefix("sticker:") {
+            self.place_sticker(id, Some(track_id), f64::from(plan.start), &plan.label);
+            return;
+        }
         let created = if plan.kind == ClipKind::Text {
             self.add_title(
                 Some(track_id),
@@ -4197,6 +4455,10 @@ impl Studio {
         let start = f64::from(self.playhead.max(0.0));
         if let Some(card) = plan.media.strip_prefix("sound:") {
             self.place_card(card, None, start);
+            return;
+        }
+        if let Some(id) = plan.media.strip_prefix("sticker:") {
+            self.place_sticker(id, None, start, &plan.label);
             return;
         }
         let created = if plan.kind == ClipKind::Text {
@@ -4287,6 +4549,90 @@ impl Studio {
             duration: Some(duration),
             name: name.to_owned(),
         })
+    }
+
+    /// A photo sticker from the Stickers page, placed the way a library
+    /// sound is: copied into the project's `stickers/` folder and imported
+    /// into the bin first - once; a second use finds the copy already
+    /// there - then cut onto `track_id` at `start`, or at `start` on the
+    /// first lane with room. Selects what it made.
+    fn place_sticker(
+        &mut self,
+        id: &str,
+        track_id: Option<String>,
+        start: f64,
+        label: &str,
+    ) {
+        let media_id = match self.adopt_sticker(id, label) {
+            Ok(id) => id,
+            Err(error) => {
+                self.notify(&error, true);
+                return;
+            }
+        };
+        let created = match track_id {
+            Some(track_id) => self.apply(Command::AddClip {
+                media_id,
+                track_id,
+                start,
+                ripple: true,
+            }),
+            None => self.apply(Command::AddClipAtFirstFree { media_id, start }),
+        };
+        if let Some(id) = created {
+            self.selection = vec![id];
+        }
+    }
+
+    /// The bin's id for a bundled sticker in this project: its copy in the
+    /// project's `stickers/` folder, made and imported when it is not there
+    /// yet. A copy whose bytes differ from the bundled ones - an older
+    /// build's sticker of the same name - is rewritten, so the path stays
+    /// the one name every clip already points at.
+    fn adopt_sticker(&mut self, id: &str, label: &str) -> Result<String, String> {
+        let sticker =
+            concat_host::stickers::by_id(id).ok_or_else(|| format!("unknown sticker: {id}"))?;
+        let project = self
+            .session
+            .as_ref()
+            .map(|session| std::path::PathBuf::from(session.path()))
+            .ok_or_else(|| t("stickers.openProjectFirst"))?;
+        let folder = project.join("stickers");
+        let target = folder.join(format!("{id}.png"));
+        let target_text = target.to_string_lossy().into_owned();
+        if let Some(item) = self
+            .project()
+            .media
+            .iter()
+            .find(|item| item.path == target_text)
+        {
+            return Ok(item.id.clone());
+        }
+        if std::fs::read(&target).ok().as_deref() != Some(sticker.bytes) {
+            std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(&target, sticker.bytes))
+                .map_err(|error| format!("{}: {error}", target.display()))?;
+        }
+        let mut item = concat_host::media::probe(&target_text).map(|summary| summary.to_new_media())?;
+        // The probe knows a still's size; the embedded PNG's own header
+        // is the fallback when it does not.
+        if item.width.is_none() || item.height.is_none() {
+            if let Ok(image) = image::load_from_memory(sticker.bytes) {
+                item.width = Some(image.width());
+                item.height = Some(image.height());
+            }
+        }
+        item.name = format!("{label}.png");
+        let created = self.apply(Command::AddMedia { item });
+        created
+            .or_else(|| {
+                self.project()
+                    .media
+                    .iter()
+                    .find(|item| item.path == target_text)
+                    .map(|item| item.id.clone())
+            })
+            .ok_or_else(|| format!("could not add sticker: {id}"))
     }
 
     /// The selected clip's id, when exactly one is selected.
@@ -9458,6 +9804,20 @@ impl Studio {
     /// failed. With `announce`, a clean reload is reported too, with the
     /// folder, which is how a newcomer learns where packages go.
     pub fn reload_packages(&mut self, announce: bool) -> usize {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the main
+        // thread stalls ~152s, and texture_of is ruled out. Log this call
+        // if it is slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("MAIN_SLOW {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("reload_packages", std::time::Instant::now());
+
         /// A custom package's shader runs once over a picture this many
         /// pixels a side before the package is offered: enough that a loop
         /// bounded in the thousands per pixel shows, and a real frame's
@@ -9549,6 +9909,20 @@ impl Studio {
 
     /// One tick of the watch: whether the catalogue was rebuilt.
     fn poll_packages(&mut self) -> bool {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the main
+        // thread stalls ~152s, and texture_of is ruled out. Log this call
+        // if it is slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("MAIN_SLOW {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("poll_packages", std::time::Instant::now());
+
         let now = concat_effects::package_stamp(&Self::looks_dir(&self.host.dirs));
         if now == self.packages_seen {
             self.packages_pending = None;
@@ -9628,6 +10002,166 @@ impl Studio {
         );
     }
 
+    /// The Templates page's gallery, as cards: one per bundle, its poster
+    /// as art and "N slots · Xs" as its detail. A bundle whose poster
+    /// cannot be read keeps an empty picture and the card shows its mark.
+    fn template_cards(&self) -> Vec<CatalogueEntryData> {
+        templates::list(&self.host.dirs.config)
+            .into_iter()
+            .map(|info| {
+                let seconds: f64 = info.slots.iter().map(|slot| slot.seconds).sum();
+                let art = self
+                    .template_art
+                    .borrow_mut()
+                    .entry(info.path.clone())
+                    .or_insert_with(|| {
+                        slint::Image::load_from_path(
+                            &std::path::Path::new(&info.path).join("poster.jpg"),
+                        )
+                        .ok()
+                        .unwrap_or_default()
+                    })
+                    .clone();
+                CatalogueEntryData {
+                    id: info.path.into(),
+                    name: info.name.into(),
+                    favourite: false,
+                    category: Default::default(),
+                    group: 0,
+                    description: tf(
+                        "mediaPane.templateDetail",
+                        &[
+                            &info.slots.len().to_string(),
+                            &format!("{}", seconds.round() as i64),
+                        ],
+                    )
+                    .into(),
+                    art,
+                }
+            })
+            .collect()
+    }
+
+    /// Starts the flow that makes a project from a template: tells the
+    /// user the slots in order, then asks for one file per slot. A
+    /// template with no slots needs nothing picked and is made at once.
+    pub fn use_template(&mut self, path: &str) {
+        let Some(info) = templates::list(&self.host.dirs.config)
+            .into_iter()
+            .find(|info| info.path == path)
+        else {
+            self.notify(&tf("studio.templateGone", &[&path]), true);
+            return;
+        };
+        if info.slots.is_empty() {
+            self.instantiate_template(&info, Vec::new());
+            return;
+        }
+        let names: Vec<&str> = info
+            .slots
+            .iter()
+            .map(|slot| slot.name.as_str())
+            .collect();
+        self.notify(
+            &tf(
+                "studio.useTemplatePick",
+                &[
+                    &info.slots.len().to_string(),
+                    &info.name,
+                    &names.join(", "),
+                ],
+            ),
+            false,
+        );
+        let title = tf(
+            "studio.useTemplateChoose",
+            &[&info.slots.len().to_string(), &info.name],
+        );
+        let path = info.path.clone();
+        crate::host::pick_files_then(
+            title,
+            Some((
+                t("studio.mediaFiles"),
+                &[
+                    "mp4", "mov", "mkv", "webm", "avi", "m4v", "mts", "m2ts", "3gp",
+                    "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "heic",
+                    "heif",
+                ],
+            )),
+            move |studio, _, _, picked| studio.use_template_fills(&path, picked),
+        );
+    }
+
+    /// The picker answered: probe each file into its slot, in the order
+    /// the slots were named, and make the project. A count that is not
+    /// the slots' count, or a file that will not probe, stops the flow
+    /// with a notice; nothing is made half-filled.
+    fn use_template_fills(&mut self, template_path: &str, picked: Vec<std::path::PathBuf>) {
+        let Some(info) = templates::list(&self.host.dirs.config)
+            .into_iter()
+            .find(|info| info.path == template_path)
+        else {
+            self.notify(&tf("studio.templateGone", &[&template_path]), true);
+            return;
+        };
+        if picked.len() != info.slots.len() {
+            self.notify(
+                &tf(
+                    "studio.useTemplateCount",
+                    &[
+                        &info.slots.len().to_string(),
+                        &picked.len().to_string(),
+                    ],
+                ),
+                true,
+            );
+            return;
+        }
+        let mut fills = Vec::new();
+        for (slot, file) in info.slots.iter().zip(picked.iter()) {
+            match media::probe(&file.to_string_lossy()) {
+                Ok(summary) => fills.push(templates::SlotFill {
+                    media_id: slot.media_id.clone(),
+                    item: summary.to_new_media(),
+                }),
+                Err(error) => {
+                    self.notify(
+                        &tf("studio.useTemplateProbe", &[&file.display().to_string(), &error]),
+                        true,
+                    );
+                    return;
+                }
+            }
+        }
+        self.instantiate_template(&info, fills);
+    }
+
+    /// Makes the project from a template and opens it. The name is the
+    /// template's, with a number when a project of that name is already
+    /// in the folder - `projects::create` refuses a clash rather than
+    /// overwriting, so a second use of one template must not fail.
+    fn instantiate_template(
+        &mut self,
+        info: &templates::TemplateInfo,
+        fills: Vec<templates::SlotFill>,
+    ) {
+        let mut name = info.name.clone();
+        let mut n = 2;
+        while projects::is_project(
+            &std::path::Path::new(&self.start.location).join(projects::folder_name(&name)),
+        ) {
+            name = format!("{} {n}", info.name);
+            n += 1;
+        }
+        match templates::instantiate(&info.path, &self.start.location, &name, fills) {
+            Ok(project) => match self.open_project(project) {
+                Ok(()) => self.notify(&tf("studio.templateOpened", &[&name]), false),
+                Err(error) => self.notify(&error, true),
+            },
+            Err(error) => self.notify(&error, true),
+        }
+    }
+
     // ── notices ──
 
     /// Raises the bottom-right notice. Every caller is some other handler
@@ -9643,6 +10177,20 @@ impl Studio {
     // ── publishing ──
 
     pub fn publish(&self, app: &App, models: &Models) {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the main
+        // thread stalls ~152s, and texture_of is ruled out. Log this call
+        // if it is slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("MAIN_SLOW {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("publish", std::time::Instant::now());
+
         // The tray's three menu labels and the tooltips' bare-letter
         // hints, spelled from the keymap so a rebind moves the words
         // with the key. An action left unbound shows an em dash rather
@@ -11978,6 +12526,7 @@ impl Studio {
                 is_lut,
             );
             sync(&models.catalogue_luts, entries);
+            sync(&models.templates, self.template_cards());
             app.global::<Editor>().set_adjustment_art(
                 Catalogue::builtin()
                     .get(ADJUST_ID)
@@ -12149,6 +12698,7 @@ impl Studio {
         editor.set_media_selected_count(self.media.selected.len() as i32);
         editor.set_media_filter(self.media.filter);
         editor.set_media_jump_token(self.media_jump);
+        editor.set_templates_jump_token(self.templates_jump);
         editor.set_importing(false);
 
         let (width, height) = self.output_size();
@@ -12205,6 +12755,19 @@ impl Studio {
                 .iter()
                 .map(|model| SharedString::from(model.name.as_str()))
                 .collect(),
+        );
+        // The languages the transcriber can be told to hear: Auto in the
+        // window's own language, English, Chinese and Vietnamese in their
+        // own names - the same words in every locale, so no new string
+        // is needed.
+        sync(
+            &models.caption_languages,
+            vec![
+                SharedString::from(t("common.auto")),
+                SharedString::from("English"),
+                SharedString::from("中文"),
+                SharedString::from("Tiếng Việt"),
+            ],
         );
         app.set_captions(self.captions.data(self));
         let voices = installed(&self.settings.voices);
@@ -12272,6 +12835,20 @@ impl Studio {
     /// Asks the workers for anything the launch screen or the bin is
     /// missing. Separate from `publish` because it mutates.
     pub fn refresh_art(&mut self) {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the main
+        // thread stalls ~152s, and texture_of is ruled out. Log this call
+        // if it is slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("MAIN_SLOW {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("refresh_art", std::time::Instant::now());
+
         // Called after every callback, the pointer stream included. The
         // scan over every media item - stats for proxies, JPEGs read back,
         // decodes queued - runs when the document, the screen or what is

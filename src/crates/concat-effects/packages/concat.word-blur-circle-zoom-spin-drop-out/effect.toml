@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-circle-zoom-spin-drop-out"
+name = "Word Blur Circle Zoom Spin Drop Out"
+kind = "effect"
+category = "Motion"
+order = 996
+description = "Each word disappears inside a circle shrinking to the centre as it grows to 150% size, turns a quarter turn and drops away, blurring away, last word first, over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-aphids"
+name = "Slide Aphids"
+kind = "transition"
+category = "Slide"
+order = 103
+description = "The new shot slides in aphid by aphid, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

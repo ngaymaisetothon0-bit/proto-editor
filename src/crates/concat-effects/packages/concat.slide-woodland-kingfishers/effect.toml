@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-woodland-kingfishers"
+name = "Slide Woodland Kingfishers"
+kind = "transition"
+category = "Slide"
+order = 611
+description = "The new shot slides in woodland kingfishers by woodland kingfishers, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

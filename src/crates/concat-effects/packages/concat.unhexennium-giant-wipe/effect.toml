@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.unhexennium-giant-wipe"
+name = "Unhexennium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 261
+description = "An unhexennium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

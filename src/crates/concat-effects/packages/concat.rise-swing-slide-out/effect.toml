@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.rise-swing-slide-out"
+name = "Rise Swing Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1156
+description = "The clip rises, swings and slides out, rocking as it glides away and floats off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

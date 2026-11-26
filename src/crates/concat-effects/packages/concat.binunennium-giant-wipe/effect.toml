@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.binunennium-giant-wipe"
+name = "Binunennium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 308
+description = "A binunennium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

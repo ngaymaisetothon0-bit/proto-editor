@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-tellurium-dwarf"
+name = "Zoom Tellurium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 168
+description = "The camera zooms and tellurium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.spin-melt-slide-out"
+name = "Spin Melt Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1482
+description = "The clip spins, melts and slides out, turning to -120 degrees as it squashes and glides away over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

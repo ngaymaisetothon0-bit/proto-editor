@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-backed-vultures"
+name = "Slide White-backed Vultures"
+kind = "transition"
+category = "Slide"
+order = 488
+description = "The new shot slides in white-backed vultures by white-backed vultures, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.spin-circle-zoom-out"
+name = "Spin Circle Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1310
+description = "The clip spins, circles and zooms out, turning to -120 degrees as it closes to a dot and shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

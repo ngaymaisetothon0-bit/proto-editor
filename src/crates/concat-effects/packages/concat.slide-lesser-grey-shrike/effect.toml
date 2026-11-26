@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-lesser-grey-shrike"
+name = "Slide Lesser Grey Shrike"
+kind = "transition"
+category = "Slide"
+order = 661
+description = "The new shot slides in lesser grey shrike by lesser grey shrike, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

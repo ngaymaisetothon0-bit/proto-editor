@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.kainite-dissolve"
+name = "Kainite Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 133
+description = "Kainite flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

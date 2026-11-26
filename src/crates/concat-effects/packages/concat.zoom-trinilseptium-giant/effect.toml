@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-trinilseptium-giant"
+name = "Zoom Trinilseptium Giant"
+kind = "transition"
+category = "Zoom"
+order = 507
+description = "The camera zooms and trinilseptium giants into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

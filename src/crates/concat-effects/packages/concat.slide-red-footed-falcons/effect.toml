@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-red-footed-falcons"
+name = "Slide Red-footed Falcons"
+kind = "transition"
+category = "Slide"
+order = 450
+description = "The new shot slides in red-footed falcons by red-footed falcons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

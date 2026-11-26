@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-typhoon"
+name = "Zoom Typhoon"
+kind = "transition"
+category = "Zoom"
+order = 92
+description = "The camera zooms and typhoons into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-little-blue-herons"
+name = "Slide Little Blue Herons"
+kind = "transition"
+category = "Slide"
+order = 375
+description = "The new shot slides in little blue herons by little blue herons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

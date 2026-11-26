@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-split"
+name = "Slide Split"
+kind = "transition"
+category = "Slide"
+order = 37
+description = "The new shot splits in from both sides, meeting in the middle."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

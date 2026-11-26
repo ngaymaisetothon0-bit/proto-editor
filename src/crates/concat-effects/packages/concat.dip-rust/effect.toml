@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-rust"
+name = "Dip to Rust"
+kind = "transition"
+category = "Basic"
+order = 36
+description = "The cut dips through rust, like a warm flash of red-brown."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

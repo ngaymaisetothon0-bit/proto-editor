@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-black-chinned-hummingbirds"
+name = "Slide Black-chinned Hummingbirds"
+kind = "transition"
+category = "Slide"
+order = 518
+description = "The new shot slides in black-chinned hummingbirds by black-chinned hummingbirds, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

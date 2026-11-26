@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.einsteinium-giant-wipe"
+name = "Einsteinium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 194
+description = "An einsteinium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

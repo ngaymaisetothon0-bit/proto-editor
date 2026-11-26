@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-black-robins"
+name = "Slide Black Robins"
+kind = "transition"
+category = "Slide"
+order = 577
+description = "The new shot slides in black robins by black robins, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

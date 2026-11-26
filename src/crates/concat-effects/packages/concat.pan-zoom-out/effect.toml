@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.pan-zoom-out"
+name = "Pan Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 353
+description = "The clip pans and zooms out, sweeping across as it shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

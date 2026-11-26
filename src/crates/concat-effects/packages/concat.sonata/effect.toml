@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.sonata"
+name = "Sonata"
+kind = "filter"
+category = "Cinematic"
+order = 87
+intensity = "tone"
+description = "A sonata on the big screen: warm light, deep shadows, three movements in light."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "movements"
+label = "Movements"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

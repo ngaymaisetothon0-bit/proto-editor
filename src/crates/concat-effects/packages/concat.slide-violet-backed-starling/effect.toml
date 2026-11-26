@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-violet-backed-starling"
+name = "Slide Violet-backed Starling"
+kind = "transition"
+category = "Slide"
+order = 708
+description = "The new shot slides in violet-backed starling by violet-backed starling, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

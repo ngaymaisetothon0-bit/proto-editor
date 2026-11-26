@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-grosbeaks"
+name = "Slide Grosbeaks"
+kind = "transition"
+category = "Slide"
+order = 133
+description = "The new shot slides in grosbeak by grosbeak, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

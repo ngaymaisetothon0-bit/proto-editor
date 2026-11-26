@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-nova-flare-burst-halo-halo-halo"
+name = "Dip to Nova Flare Burst Halo Halo Halo"
+kind = "transition"
+category = "Basic"
+order = 568
+description = "The cut dips through the nova flare burst halo halo halo, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

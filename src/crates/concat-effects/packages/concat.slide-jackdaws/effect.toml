@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-jackdaws"
+name = "Slide Jackdaws"
+kind = "transition"
+category = "Slide"
+order = 145
+description = "The new shot slides in jackdaw by jackdaw, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

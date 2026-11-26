@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-biquadnilium-dwarf"
+name = "Zoom Biquadnilium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 420
+description = "The camera zooms and biquadnilium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

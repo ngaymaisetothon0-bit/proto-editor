@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-little-egrets"
+name = "Slide Little Egrets"
+kind = "transition"
+category = "Slide"
+order = 384
+description = "The new shot slides in little egrets by little egrets, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

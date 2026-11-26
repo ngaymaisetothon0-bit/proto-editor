@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-trisepthexiumide-dissolve"
+name = "Zirconium Trisepthexiumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 544
+description = "Zirconium trisepthexiumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

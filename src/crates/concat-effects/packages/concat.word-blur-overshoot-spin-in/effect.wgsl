@@ -1,0 +1,49 @@
+struct Params { duration: f32 }
+
+// Standard easeOutBack: grows past 1.0 once (peaks at ~1.1001) and
+// settles back to exactly 1.0 at x = 1 - the title overshoots full
+// size once, then rests.
+fn ease_out_back(x: f32) -> f32 {
+    let c1 = 1.70158;
+    let c3 = c1 + 1.0;
+    let u = x - 1.0;
+    return 1.0 + c3 * u * u * u + c1 * u * u;
+}
+// Rotate a point around the picture centre by `angle` radians.
+fn spin_coord(uv: vec2<f32>, angle: f32) -> vec2<f32> {
+    let ca = cos(angle);
+    let sa = sin(angle);
+    let d = uv - vec2<f32>(0.5);
+    return vec2<f32>(d.x * ca - d.y * sa, d.x * sa + d.y * ca) + vec2<f32>(0.5);
+}
+// Each word overshoots in from 60%, past full size once, as it spins in from -90 degrees, sharpening out of a soft blur, one after another.
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let p = clamp(frame.clip_time / max(params.duration, 0.001), 0.0, 1.0);
+    let w = clamp((p - reveal_order(uv) * 0.75) * 4.0, 0.0, 1.0);
+    // The overshoot from word-blur-overshoot-in and the spin from
+    // word-blur-spin-in, both driven by the same per-word progress.
+    // A single-overshoot scale plus a rotation, whose scale differs
+    // from pop-spin's plain linear growth because it passes 1.0
+    // and comes back, and from elastic-spin's wobble because it
+    // overshoots only once. At w = 1 the scale is exactly 1.0 and
+    // the spin angle is 0, so the word sits at its rest size and
+    // rest orientation.
+    let scale = 0.6 + 0.4 * ease_out_back(w);
+    let spin = -(1.0 - w) * 1.5707963;
+    let coord = spin_coord(vec2<f32>(0.5) + (uv - vec2<f32>(0.5)) / scale, spin);
+    if (coord.x < 0.0 || coord.x > 1.0 || coord.y < 0.0 || coord.y > 1.0) {
+        return vec4<f32>(0.0);
+    }
+    // The same 3x3 box blur text-blur-in uses: at full progress the
+    // radius is 0, so all nine taps read the same pixel and the
+    // picture is exactly sharp.
+    let r = texel() * (1.0 - w) * 8.0;
+    var sum = vec4<f32>(0.0);
+    for (var y: i32 = -1; y <= 1; y++) {
+        for (var x: i32 = -1; x <= 1; x++) {
+            sum += sample(coord + vec2<f32>(f32(x), f32(y)) * r);
+        }
+    }
+    let c = sum / 9.0;
+    return vec4<f32>(c.rgb * w, c.a * w);
+}

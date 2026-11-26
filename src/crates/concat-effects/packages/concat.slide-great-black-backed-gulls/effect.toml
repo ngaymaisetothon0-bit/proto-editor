@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-great-black-backed-gulls"
+name = "Slide Great Black-backed Gulls"
+kind = "transition"
+category = "Slide"
+order = 427
+description = "The new shot slides in great black-backed gulls by great black-backed gulls, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

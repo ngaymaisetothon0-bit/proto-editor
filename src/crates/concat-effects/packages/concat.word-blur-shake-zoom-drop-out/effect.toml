@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-shake-zoom-drop-out"
+name = "Word Blur Shake Zoom Drop Out"
+kind = "effect"
+category = "Motion"
+order = 1220
+description = "Each word trembles away, shaking fast in both directions as it grows to 150% size and drops away, blurring away, last word first, over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

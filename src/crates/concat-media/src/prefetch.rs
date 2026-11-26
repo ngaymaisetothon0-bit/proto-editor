@@ -417,8 +417,16 @@ fn work(lane: &Lane) {
         // would never come down, `drain` would wait forever and the reserve
         // would stay spent for the life of the process. The guard counts
         // the job as finished whatever it did (audit 2026-09-23, #2).
+        // Temporary diagnostic for the 2026-11-20 open freeze: which
+        // decode job burns ~100s with no log? Log any job over a second
+        // with its priority. Remove once the freeze is found.
+        let started = std::time::Instant::now();
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
             log::error!("a {priority:?} job panicked; the worker carries on");
+        }
+        let took = started.elapsed();
+        if took.as_millis() > 1000 {
+            log::warn!("JOB_DIAG {priority:?} took {:?}", took);
         }
         drop(finished);
     }

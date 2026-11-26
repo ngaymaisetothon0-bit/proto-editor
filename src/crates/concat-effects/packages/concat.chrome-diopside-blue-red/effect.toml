@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.chrome-diopside-blue-red"
+name = "Chrome Diopside Blue Red"
+kind = "filter"
+category = "Color"
+order = 141
+intensity = "tone"
+description = "Chrome diopside blue red: vivid, rich and precious, a gem colour."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "gem"
+label = "Gem"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

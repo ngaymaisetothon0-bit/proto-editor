@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-pectoral-sandpiper"
+name = "Slide Pectoral Sandpiper"
+kind = "transition"
+category = "Slide"
+order = 689
+description = "The new shot slides in pectoral sandpiper by pectoral sandpiper, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-helium"
+name = "Dip to Helium"
+kind = "transition"
+category = "Basic"
+order = 155
+description = "The cut dips through helium, like a soft flash of light."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

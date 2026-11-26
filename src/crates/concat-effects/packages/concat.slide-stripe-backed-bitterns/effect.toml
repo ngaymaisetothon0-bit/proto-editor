@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-stripe-backed-bitterns"
+name = "Slide Stripe-backed Bitterns"
+kind = "transition"
+category = "Slide"
+order = 412
+description = "The new shot slides in stripe-backed bitterns by stripe-backed bitterns, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

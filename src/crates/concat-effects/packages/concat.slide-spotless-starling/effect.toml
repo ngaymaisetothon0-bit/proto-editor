@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-spotless-starling"
+name = "Slide Spotless Starling"
+kind = "transition"
+category = "Slide"
+order = 704
+description = "The new shot slides in spotless starling by spotless starling, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

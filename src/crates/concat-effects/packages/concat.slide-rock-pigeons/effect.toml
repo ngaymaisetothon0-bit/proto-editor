@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-rock-pigeons"
+name = "Slide Rock Pigeons"
+kind = "transition"
+category = "Slide"
+order = 523
+description = "The new shot slides in rock pigeons by rock pigeons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

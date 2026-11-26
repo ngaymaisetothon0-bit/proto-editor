@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.flip-shrink-slide-in"
+name = "Flip Shrink Slide In"
+kind = "effect"
+category = "Motion"
+order = 1456
+description = "The clip flips, shrinks and slides in, turning like a card as it grows from small and glides into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

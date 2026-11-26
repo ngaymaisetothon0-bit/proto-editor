@@ -104,6 +104,7 @@ export component Seat inherits Rectangle {
             importing: Editor.importing;
             filter: Editor.media-filter;
             jump-token: Editor.media-jump-token;
+            jump-templates-token: Editor.templates-jump-token;
 
             import-media => { Editor.import-media(); }
             filter-changed(filter) => { Editor.media-filter-changed(filter); }
@@ -128,10 +129,13 @@ export component Seat inherits Rectangle {
 
             presets: Editor.style-presets;
             language-presets: Editor.language-presets;
+            stickers-emphasis: Editor.stickers-emphasis;
+            stickers-reaction: Editor.stickers-reaction;
             catalogue-effects: Editor.catalogue-effects;
             catalogue-audio: Editor.catalogue-audio;
             catalogue-filters: Editor.catalogue-filters;
             catalogue-luts: Editor.catalogue-luts;
+            templates: Editor.templates;
             adjustment-art: Editor.adjustment-art;
             catalogue-transitions: Editor.catalogue-transitions;
             effect-groups: Editor.effect-groups;
@@ -140,6 +144,7 @@ export component Seat inherits Rectangle {
             transition-groups: Editor.transition-groups;
             add-text(preset) => { Editor.library-add-text(preset); }
             add-shape(shape, label) => { Editor.library-add-shape(shape, label); }
+            add-sticker(id, label) => { Editor.library-add-sticker(id, label); }
             apply-effect(id) => { Editor.library-apply-effect(id); }
             apply-transition(id) => { Editor.library-apply-transition(id); }
             apply-filter(id, label) => { Editor.library-apply-filter(id, label); }
@@ -147,6 +152,7 @@ export component Seat inherits Rectangle {
             audition-filter(id) => { Editor.library-audition-filter(id); }
             apply-audio(id) => { Editor.library-apply-audio(id); }
             save-template => { Editor.library-save-template(); }
+            use-template(id) => { Editor.library-use-template(id); }
             import-lut => { Editor.library-import-lut(); }
             add-adjustment(label) => { Editor.library-add-adjustment(label); }
             apply-lut(id, label) => { Editor.library-apply-lut(id, label); }

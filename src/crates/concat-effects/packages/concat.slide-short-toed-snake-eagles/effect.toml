@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-short-toed-snake-eagles"
+name = "Slide Short-toed Snake Eagles"
+kind = "transition"
+category = "Slide"
+order = 462
+description = "The new shot slides in short-toed snake eagles by short-toed snake eagles, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

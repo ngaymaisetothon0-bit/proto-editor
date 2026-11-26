@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-eurasian-collared-doves"
+name = "Slide Eurasian Collared Doves"
+kind = "transition"
+category = "Slide"
+order = 534
+description = "The new shot slides in eurasian collared doves by eurasian collared doves, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-yellow-shouldered-blackbird"
+name = "Slide Yellow-shouldered Blackbird"
+kind = "transition"
+category = "Slide"
+order = 719
+description = "The new shot slides in yellow-shouldered blackbird by yellow-shouldered blackbird, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

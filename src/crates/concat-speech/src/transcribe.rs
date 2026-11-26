@@ -97,6 +97,19 @@ const KNOWN_MODELS: &[KnownModel] = &[
         sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
         english_only: false,
     },
+    // Added 2026-11-21 to MEASURE medium on Tai's real voice. Not the
+    // default: small stays the default until the numbers decide. The
+    // file (1,533,763,059 B) is already on the PC; its SHA256 below was
+    // computed from that download and its size verified exact against
+    // HuggingFace at the pinned commit.
+    KnownModel {
+        id: "medium",
+        label: "Medium (Multilingual)",
+        blurb: "Better wording still; roughly realtime.",
+        approx_bytes: 1_533_763_059,
+        sha256: "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+        english_only: false,
+    },
 ];
 
 fn known(id: &str) -> Option<&'static KnownModel> {
@@ -296,6 +309,9 @@ pub struct TranscribeRequest {
     pub window: f64,
     /// Which model to use, e.g. "base.en".
     pub model_id: String,
+    /// The language to hear, as a two-letter code ("en", "zh", "vi");
+    /// `None` lets whisper detect it, as it does today.
+    pub language: Option<String>,
 }
 
 struct LoadedModel {
@@ -442,6 +458,11 @@ impl Transcriber {
         if request.window.is_nan() || request.window <= 0.0 {
             return Err("nothing to transcribe: the clip covers no time".to_owned());
         }
+        // The language, checked before any sound is read: a forced code
+        // whisper must hear, or the detection it does today.
+        let multilingual =
+            known(&request.model_id).is_some_and(|model| !model.english_only);
+        let language = resolve_language(multilingual, request.language.as_deref())?;
 
         // The window, as whisper wants it: 16 kHz mono floats.
         progress(JobStage::Reading);
@@ -491,21 +512,20 @@ impl Transcriber {
         // the window and the decoders. On every one of a four-core
         // machine's eight, whisper starved them, and the preview stuttered
         // and its sound broke up for as long as a run went on (#388).
+        // Clamped to 4, not 8: on Tai's six-core i7-8700 eight whisper
+        // threads spanned every physical core and the UI thread starved
+        // with them (5.55s stall 2026-11-21 13:43, "Not Responding"
+        // during transcription). Four leaves two physical cores for the
+        // UI and the system; transcription runs a little slower (small
+        // RTF 0.64 -> ~0.8-1.0) but the window stays responsive.
         let threads = std::thread::available_parallelism()
-            .map(|count| count.get().saturating_sub(2).clamp(1, 8))
+            .map(|count| count.get().saturating_sub(2).clamp(1, 4))
             .unwrap_or(4);
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         params.set_n_threads(threads as i32);
-        // The language is whisper's to hear, when it can hear more than
-        // one: a multilingual model detects it from the first window. An
-        // English-only model asked for "auto" still runs the detection,
-        // over a vocabulary it was never trained on, and "hears" Thai at
-        // one percent - so it is simply told English.
-        params.set_language(Some(if context.is_multilingual() {
-            "auto"
-        } else {
-            "en"
-        }));
+        // The language, resolved before the run: a forced code, or the
+        // detection when none was asked for - see `resolve_language`.
+        params.set_language(Some(language));
         // Word timing for AutoSub's karaoke highlight and cue splitter:
         // each token then carries its own t0/t1, which [`words_of_segment`]
         // groups into words. EXPERIMENTAL in whisper.cpp, but the only cost
@@ -579,6 +599,28 @@ impl Transcriber {
     /// Whether a transcription is running.
     pub fn is_busy(&self) -> bool {
         self.gate.is_busy()
+    }
+}
+
+/// The language whisper is told, from a run's request: a forced code it
+/// must be ("en", "zh", "vi"), or the detection it does today - "auto" on
+/// a multilingual model, "en" on an English-only one, which asked for
+/// "auto" would still run the detection over a vocabulary it was never
+/// trained on and "hear" Thai at one percent. An English-only model asked
+/// for another language is refused outright rather than run deaf.
+fn resolve_language(multilingual: bool, language: Option<&str>) -> Result<&str, String> {
+    match language {
+        None => Ok(if multilingual { "auto" } else { "en" }),
+        Some(code) if matches!(code, "en" | "zh" | "vi") => {
+            if !multilingual && code != "en" {
+                Err(format!(
+                    "model only understands English - pick a multilingual model to hear {code}"
+                ))
+            } else {
+                Ok(code)
+            }
+        }
+        Some(code) => Err(format!("unknown language {code:?} - use \"en\", \"zh\" or \"vi\"")),
     }
 }
 
@@ -658,6 +700,19 @@ mod tests {
         assert!(status.models.iter().all(|model| !model.downloaded));
         let _ = std::fs::remove_dir_all(&scratch);
     }
+
+    #[test]
+    fn a_forced_language_is_checked_before_whisper_hears_it() {
+        assert_eq!(resolve_language(true, None).unwrap(), "auto");
+        assert_eq!(resolve_language(false, None).unwrap(), "en");
+        assert_eq!(resolve_language(true, Some("zh")).unwrap(), "zh");
+        assert_eq!(resolve_language(true, Some("vi")).unwrap(), "vi");
+        assert_eq!(resolve_language(false, Some("en")).unwrap(), "en");
+        assert!(resolve_language(false, Some("zh")).is_err());
+        assert!(resolve_language(false, Some("vi")).is_err());
+        assert!(resolve_language(true, Some("ja")).is_err());
+        assert!(resolve_language(true, Some("")).is_err());
+    }
 }
 
 #[cfg(test)]
@@ -667,11 +722,13 @@ mod real_audio {
     /// The whole path through whisper on a real file with a downloaded
     /// model - the thing the unit tests cannot cover, and what the abort
     /// hook broke. Ignored: it wants the app's model directory and a file
-    /// named in CONCAT_TRANSCRIBE_AUDIO.
+    /// named in CONCAT_TRANSCRIBE_AUDIO. The model comes from
+    /// CONCAT_TRANSCRIBE_MODEL (default "small", the multilingual one) and
+    /// the language from CONCAT_TRANSCRIBE_LANGUAGE (default auto).
     ///
     ///   CONCAT_TRANSCRIBE_AUDIO=speech.wav cargo test -p concat-speech -- --ignored real_audio
     #[test]
-    #[ignore = "needs a downloaded tiny.en and CONCAT_TRANSCRIBE_AUDIO"]
+    #[ignore = "needs a downloaded model and CONCAT_TRANSCRIBE_AUDIO"]
     fn transcribes_a_file_with_the_installed_model() {
         let Ok(audio) = std::env::var("CONCAT_TRANSCRIBE_AUDIO") else {
             eprintln!("CONCAT_TRANSCRIBE_AUDIO not set; nothing to transcribe");
@@ -679,12 +736,16 @@ mod real_audio {
         };
         let dirs = AppDirs::locate().expect("the app's directories");
         let transcriber = Transcriber::new();
+        let model_id =
+            std::env::var("CONCAT_TRANSCRIBE_MODEL").unwrap_or_else(|_| "small".to_owned());
+        let language = std::env::var("CONCAT_TRANSCRIBE_LANGUAGE").ok();
         let request = TranscribeRequest {
             path: audio,
             audio_stream: None,
             source_start: 0.0,
             window: 30.0,
-            model_id: "tiny.en".to_owned(),
+            model_id,
+            language,
         };
         let segments = transcriber
             .transcribe(&dirs, &request, |stage| eprintln!("{stage:?}"))
@@ -697,12 +758,12 @@ mod real_audio {
 
     /// Word timing on real Vietnamese speech: every segment carries its
     /// words, ordered and inside the segment, joining back to the segment's
-    /// text. Ignored: it wants the "tiny" multilingual model (downloaded on
+    /// text. Ignored: it wants the "small" multilingual model (downloaded on
     /// first run) and a file named in CONCAT_TRANSCRIBE_AUDIO_VI.
     ///
     ///   CONCAT_TRANSCRIBE_AUDIO_VI=S2.wav cargo test -p concat-speech -- --ignored real_audio
     #[test]
-    #[ignore = "needs a downloaded tiny model and CONCAT_TRANSCRIBE_AUDIO_VI"]
+    #[ignore = "needs a downloaded small model and CONCAT_TRANSCRIBE_AUDIO_VI"]
     fn vietnamese_words_carry_their_own_timing() {
         let Ok(audio) = std::env::var("CONCAT_TRANSCRIBE_AUDIO_VI") else {
             eprintln!("CONCAT_TRANSCRIBE_AUDIO_VI not set; nothing to transcribe");
@@ -711,7 +772,7 @@ mod real_audio {
         let dirs = AppDirs::locate().expect("the app's directories");
         let transcriber = Transcriber::new();
         let model_id =
-            std::env::var("CONCAT_TRANSCRIBE_MODEL").unwrap_or_else(|_| "tiny".to_owned());
+            std::env::var("CONCAT_TRANSCRIBE_MODEL").unwrap_or_else(|_| "small".to_owned());
         if !Transcriber::status(&dirs)
             .expect("transcriber status")
             .models
@@ -729,6 +790,7 @@ mod real_audio {
             source_start: 0.0,
             window: 30.0,
             model_id,
+            language: None,
         };
         let segments = transcriber
             .transcribe(&dirs, &request, |stage| eprintln!("{stage:?}"))

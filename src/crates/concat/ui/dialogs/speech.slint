@@ -40,8 +40,10 @@ export struct SpeechSheetData {
     voice-count: int,
     /// Row in the installed voice model list.
     model: int,
-    /// Always 4, VieNeu (Vietnamese), the only family left: which controls the model has.
+    /// 0 Kokoro, 4 VieNeu: which controls the model has.
     family: int,
+    /// Which language's voices the list shows: 0 all, 1 English, 2 Chinese.
+    voice-language: int,
     /// The rate, 0.5..2; 1 is the voice's own. Never shown for VieNeu.
     speed: float,
     /// 0 quick, 1 balanced, 2 fine. Never shown for VieNeu.
@@ -252,6 +254,7 @@ export component SpeechDialog inherits Modal {
 
     callback text-edited(text: string);
     callback voice-changed(index: int);
+    callback voice-language-changed(index: int);
     callback model-changed(index: int);
     callback speed-changed(value: float);
     callback quality-changed(index: int);
@@ -427,6 +430,17 @@ export component SpeechDialog inherits Modal {
                     placeholder: I18n.t("common.noneInstalled");
                     enabled: root.models.length > 0;
                     changed(index) => { root.model-changed(index); }
+                }
+            }
+
+            // Only Kokoro reads in two languages: a filter above the
+            // voices, so the list is not 36 rows to scroll through.
+            if root.data.family == 0: DialogRow {
+                label: I18n.t("settings.language");
+                SegmentedControl {
+                    options: [I18n.t("sounds.all"), I18n.t("speech.english"), I18n.t("speech.chineseVoices")];
+                    current: root.data.voice-language;
+                    changed(index) => { root.voice-language-changed(index); }
                 }
             }
 

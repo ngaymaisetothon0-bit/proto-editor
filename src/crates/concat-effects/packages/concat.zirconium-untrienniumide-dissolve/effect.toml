@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-untrienniumide-dissolve"
+name = "Zirconium Untrienniumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 337
+description = "Zirconium untrienniumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

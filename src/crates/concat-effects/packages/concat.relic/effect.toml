@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.relic"
+name = "Relic"
+kind = "filter"
+category = "Portrait"
+order = 109
+intensity = "tone"
+description = "Relic on a face: warm, soft, old — a look from long ago."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "warm"
+label = "Warm"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

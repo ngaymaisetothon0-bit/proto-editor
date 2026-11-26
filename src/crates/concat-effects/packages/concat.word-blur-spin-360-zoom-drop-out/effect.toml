@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-spin-360-zoom-drop-out"
+name = "Word Blur Spin 360 Zoom Drop Out"
+kind = "effect"
+category = "Motion"
+order = 926
+description = "Each word makes one full 360-degree turn as it grows to 150% size and drops away, blurring away, last word first, over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.carnelian-red-blue"
+name = "Carnelian Red Blue"
+kind = "filter"
+category = "Color"
+order = 219
+intensity = "tone"
+description = "Carnelian red blue: vivid, rich and precious, a gem colour."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "gem"
+label = "Gem"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

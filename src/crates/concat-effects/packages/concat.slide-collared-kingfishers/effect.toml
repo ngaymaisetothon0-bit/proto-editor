@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-collared-kingfishers"
+name = "Slide Collared Kingfishers"
+kind = "transition"
+category = "Slide"
+order = 607
+description = "The new shot slides in collared kingfishers by collared kingfishers, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

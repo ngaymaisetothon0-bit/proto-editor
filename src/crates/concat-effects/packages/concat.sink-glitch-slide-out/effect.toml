@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.sink-glitch-slide-out"
+name = "Sink Glitch Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1186
+description = "The clip sinks, glitches and slides out, its rows scattering as it glides away and settles off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

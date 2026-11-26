@@ -20,6 +20,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use concat_core::frame::Frame;
 use concat_core::shader::RevealMap;
@@ -82,6 +83,12 @@ pub struct Titles {
     /// most recently asked for of the rest, so a width dragged back and
     /// forth over the same values paints each once.
     live: Mutex<LivePaintings>,
+    /// Whether a `paint_missing` worker is running, and whether another
+    /// call arrived while it was: at most one paints at a time, and a
+    /// call that arrives while one runs is folded into the running
+    /// pass's re-request rather than painting the same titles twice.
+    painting: AtomicBool,
+    wanted: AtomicBool,
 }
 
 /// The live paintings kept, in bytes of pixels, beyond the ones the
@@ -200,6 +207,8 @@ impl Titles {
             loaded_files: Mutex::new(HashSet::new()),
             memo: Mutex::new(HashMap::new()),
             live: Mutex::new(LivePaintings::new(LIVE_BYTES, LIVE_CEILING)),
+            painting: AtomicBool::new(false),
+            wanted: AtomicBool::new(false),
         }
     }
 
@@ -207,7 +216,7 @@ impl Titles {
     /// each, for a `width` × `height` frame. One that fails to paint is left
     /// out and said once on stderr; the rest of the edit still renders.
     pub fn clips(&self, project: &Project, width: u32, height: u32) -> Vec<TitleClip> {
-        self.clips_with(project, width, height, false)
+        self.clips_with(project, width, height, false, false).0
     }
 
     /// [`Titles::clips`] for a monitor showing a change as it is made:
@@ -217,15 +226,111 @@ impl Titles {
     /// touches the disk, which is what makes a drag smooth: a PNG per
     /// pointer step, encoded, written and decoded again, was the lag.
     pub fn clips_live(&self, project: &Project, width: u32, height: u32) -> Vec<TitleClip> {
-        self.clips_with(project, width, height, true)
+        self.clips_with(project, width, height, true, false).0
     }
 
-    fn clips_with(&self, project: &Project, width: u32, height: u32, live: bool) -> Vec<TitleClip> {
+    /// [`Titles::clips`] for a monitor that must not wait: only the titles
+    /// already painted - on disk, or remembered - come back, and the second
+    /// number says how many were skipped for not being painted yet. Those
+    /// are [`Titles::paint_missing`]'s to paint, off the thread that asked:
+    /// painting them here would block it for as long as they take to draw,
+    /// which for a whole timeline of fresh captions is seconds (2026-11-20:
+    /// 91 captions held `preview_clips` for 2.6 s on the UI thread).
+    pub fn clips_ready(
+        &self,
+        project: &Project,
+        width: u32,
+        height: u32,
+    ) -> (Vec<TitleClip>, usize) {
+        self.clips_with(project, width, height, false, true)
+    }
+
+    /// Paints every title on the timeline that [`Titles::clips_ready`]
+    /// skipped, and says how many it painted. For a worker: the thread
+    /// that asked for the ready ones cannot paint, so this fills in the
+    /// rest off it, and the preview is asked for again when it is done.
+    ///
+    /// At most one call paints at a time: a preview asked for again
+    /// while one runs spawns a second worker for the same missing
+    /// titles, and the two paint every one twice, holding Fonts in
+    /// turn for seconds each (the 2026-11-20 dump showed two running
+    /// at once). A call that arrives while one runs only marks that
+    /// more is wanted, and says none painted. The running call then
+    /// says one more than it painted, so the caller's `painted > 0`
+    /// re-asks for the preview, which spawns a fresh worker for the
+    /// titles the refused call wanted - its own project is newer than
+    /// the running call's snapshot, so the running call cannot paint
+    /// them. The count is only ever read as that test.
+    pub fn paint_missing(&self, project: &Project, width: u32, height: u32) -> usize {
+        // A struct with a Drop, the way `paint_titles_in_background`'s
+        // Slow timer does it: the flag clears however the pass ends.
+        struct PaintingGuard<'a> {
+            flag: &'a AtomicBool,
+        }
+        impl Drop for PaintingGuard<'_> {
+            fn drop(&mut self) {
+                self.flag.store(false, Ordering::Release);
+            }
+        }
+        if self.painting.swap(true, Ordering::AcqRel) {
+            self.wanted.store(true, Ordering::Release);
+            return 0;
+        }
+        let _guard = PaintingGuard {
+            flag: &self.painting,
+        };
+        let timeline = project.active();
+        let mut painted = 0;
+        for clip in &timeline.clips {
+            let (text, shape);
+            let painting = match clip.kind {
+                ModelClipKind::Text => {
+                    text = clip.text.clone().unwrap_or_default();
+                    Painting::Title(&text)
+                }
+                ModelClipKind::Shape => {
+                    shape = clip.shape.clone().unwrap_or_default();
+                    Painting::Shape(&shape)
+                }
+                _ => continue,
+            };
+            if self
+                .already_painted(project, painting, width, height)
+                .is_some()
+            {
+                continue;
+            }
+            match self.painted(project, painting, width, height) {
+                Ok(_) => painted += 1,
+                Err(error) => log::warn!("title paint: {error}"),
+            }
+        }
+        // The flag must clear before `wanted` is read: a call that
+        // arrives after the clear wins the race and paints itself, so
+        // it sets nothing; one that arrived before it set `wanted`,
+        // and is owed a re-request.
+        drop(_guard);
+        if self.wanted.swap(false, Ordering::AcqRel) {
+            painted + 1
+        } else {
+            painted
+        }
+    }
+
+    fn clips_with(
+        &self,
+        project: &Project,
+        width: u32,
+        height: u32,
+        live: bool,
+        defer: bool,
+    ) -> (Vec<TitleClip>, usize) {
         if live {
             self.live.lock().unwrap_or_else(|e| e.into_inner()).begin();
         }
         let timeline = project.active();
         let mut out = Vec::new();
+        let mut skipped = 0;
         for clip in &timeline.clips {
             let (text, shape);
             let painting = match clip.kind {
@@ -248,8 +353,26 @@ impl Titles {
             };
             let track = &timeline.tracks[index];
             let painted = if live {
-                self.painted_live(project, painting, width, height)
-                    .map(|(path, art, frame)| (path, art, Some(frame)))
+                // Reuse the already-painted PNG when this exact title is
+                // on disk (at this size). Only paint live when the title
+                // is new or changed; otherwise every drag repaints every
+                // title on the main thread (44 titles x ~3s = the 144s
+                // open freeze), because the live cache is cold on the
+                // first interaction after launch.
+                match self.already_painted(project, painting, width, height) {
+                    Some((path, art)) => Ok((path, art, None)),
+                    None => self
+                        .painted_live(project, painting, width, height)
+                        .map(|(path, art, frame)| (path, art, Some(frame))),
+                }
+            } else if defer {
+                match self.already_painted(project, painting, width, height) {
+                    Some((path, art)) => Ok((path, art, None)),
+                    None => {
+                        skipped += 1;
+                        continue;
+                    }
+                }
             } else {
                 self.painted(project, painting, width, height)
                     .map(|(path, art)| (path, art, None))
@@ -314,7 +437,7 @@ impl Titles {
                 frame,
             });
         }
-        out
+        (out, skipped)
     }
 
     /// One style at one size, painted in memory: the name the monitor is
@@ -334,7 +457,22 @@ impl Titles {
         let rendered = match painting {
             Painting::Title(style) => {
                 let title = title_style(style);
-                let mut fonts = self.fonts.lock().unwrap_or_else(|e| e.into_inner());
+                // Do not block the UI thread on the worker's paint: the
+                // background painter holds Fonts for the whole of a
+                // title's render (~3s in a dev build), and a whole
+                // timeline of fresh captions keeps it almost
+                // continuously. If it is busy, this title is skipped
+                // for this frame; the worker paints it to disk and the
+                // next preview picks it up through `already_painted`.
+                let mut fonts = match self.fonts.try_lock() {
+                    Ok(fonts) => fonts,
+                    Err(std::sync::TryLockError::WouldBlock) => {
+                        return Err(
+                            "fonts busy - the background painter holds them".to_owned()
+                        );
+                    }
+                    Err(std::sync::TryLockError::Poisoned(err)) => err.into_inner(),
+                };
                 let fonts = self.fonts_for(project, &mut fonts);
                 concat_text::render_frame(fonts, &title, width, height)
                     .map_err(|error| error.to_string())?
@@ -373,24 +511,10 @@ impl Titles {
         let key = key_of(project, painting, width, height);
         let png = self.dir.join(format!("{key:016x}.png"));
         let side = self.dir.join(format!("{key:016x}.json"));
-
-        if let Some(art) = self
-            .memo
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&key)
-            && png.is_file()
+        if let Some((path, art)) =
+            self.already_painted_key(key, &png, &side, width, height)
         {
-            return Ok((png, art.clone()));
-        }
-        // On disk from an earlier session: the sidecar says how big the
-        // block was and where, and which words it held, which the PNG
-        // alone cannot.
-        if png.is_file()
-            && let Some(art) = read_block(&side, width, height)
-        {
-            self.remember(key, art.clone());
-            return Ok((png, art));
+            return Ok((path, art));
         }
 
         let rendered = match painting {
@@ -405,7 +529,6 @@ impl Titles {
                 .map_err(|error| error.to_string())?,
         };
         std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
-        std::fs::write(&png, &rendered.png).map_err(|error| error.to_string())?;
         let art = Art {
             block: (rendered.block_width, rendered.block_height),
             offset: (rendered.block_dx, rendered.block_dy),
@@ -416,8 +539,14 @@ impl Titles {
             .iter()
             .map(|w| format!("[{},{},{},{}]", w.x, w.y, w.width, w.height))
             .collect();
+        // Both files go through a temporary name and a rename, so a reader
+        // - another thread's `already_painted`, or a later session - never
+        // sees a half-written PNG, or a PNG whose sidecar is not there yet:
+        // the sidecar lands first, then the picture that needs it. This
+        // matters now that a worker paints while the UI thread reads.
+        let side_tmp = self.dir.join(format!("{key:016x}.tmp.json"));
         let _ = std::fs::write(
-            &side,
+            &side_tmp,
             format!(
                 "{{\"w\":{},\"h\":{},\"x\":{},\"y\":{},\"words\":[{}]}}",
                 art.block.0,
@@ -427,8 +556,57 @@ impl Titles {
                 words.join(",")
             ),
         );
+        let _ = std::fs::rename(&side_tmp, &side);
+        let png_tmp = self.dir.join(format!("{key:016x}.tmp.png"));
+        std::fs::write(&png_tmp, &rendered.png).map_err(|error| error.to_string())?;
+        std::fs::rename(&png_tmp, &png).map_err(|error| error.to_string())?;
         self.remember(key, art.clone());
         Ok((png, art))
+    }
+
+    /// The title's PNG, when it is already painted: the memo says so and
+    /// the file is there, or the file is there from an earlier session and
+    /// its sidecar reads. Nothing is rendered here.
+    fn already_painted(
+        &self,
+        project: &Project,
+        painting: Painting<'_>,
+        width: u32,
+        height: u32,
+    ) -> Option<(PathBuf, Art)> {
+        let key = key_of(project, painting, width, height);
+        let png = self.dir.join(format!("{key:016x}.png"));
+        let side = self.dir.join(format!("{key:016x}.json"));
+        self.already_painted_key(key, &png, &side, width, height)
+    }
+
+    fn already_painted_key(
+        &self,
+        key: u64,
+        png: &Path,
+        side: &Path,
+        width: u32,
+        height: u32,
+    ) -> Option<(PathBuf, Art)> {
+        if let Some(art) = self
+            .memo
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            && png.is_file()
+        {
+            return Some((png.to_path_buf(), art.clone()));
+        }
+        // On disk from an earlier session: the sidecar says how big the
+        // block was and where, and which words it held, which the PNG
+        // alone cannot.
+        if png.is_file()
+            && let Some(art) = read_block(side, width, height)
+        {
+            self.remember(key, art.clone());
+            return Some((png.to_path_buf(), art));
+        }
+        None
     }
 
     /// The faces, loaded once, with the project's own files added - each
@@ -757,6 +935,95 @@ mod tests {
             cold[0].clip.reveal_map.as_ref().map(|r| &*r.gray),
             left[0].clip.reveal_map.as_ref().map(|r| &*r.gray)
         );
+        let _ = std::fs::remove_dir_all(dirs.data.parent().unwrap());
+    }
+
+    /// A monitor that must not wait gets only the titles already painted,
+    /// and says how many it skipped; a worker paints the rest, and then
+    /// the monitor gets them all. The 2026-11-20 freeze was 91 fresh
+    /// captions painted inside one `preview_clips` on the UI thread.
+    #[test]
+    fn a_deferred_preview_skips_unpainted_titles_until_a_worker_paints_them() {
+        let dirs = scratch("deferred");
+        let mut editor = Editor::new();
+        for index in 0..2 {
+            editor
+                .apply(Command::AddTextClip {
+                    above: false,
+                    track_id: None,
+                    start: index as f64,
+                    style: Some(concat_project::model::TextStyle {
+                        content: format!("cue {index} words here"),
+                        ..Default::default()
+                    }),
+                    duration: Some(1.0),
+                    offset_y: None,
+                    effects: None,
+                })
+                .expect("a caption is added");
+        }
+        let titles = Titles::new(&dirs);
+        let (ready, skipped) = titles.clips_ready(editor.project(), 640, 360);
+        assert_eq!((ready.len(), skipped), (0, 2), "nothing painted yet");
+        assert_eq!(titles.paint_missing(editor.project(), 640, 360), 2);
+        let (ready, skipped) = titles.clips_ready(editor.project(), 640, 360);
+        assert_eq!((ready.len(), skipped), (2, 0), "painted once, ready now");
+        assert_eq!(titles.paint_missing(editor.project(), 640, 360), 0);
+        for title in &ready {
+            assert!(
+                Path::new(&title.clip.path).is_file(),
+                "the PNG is on disk"
+            );
+        }
+        let _ = std::fs::remove_dir_all(dirs.data.parent().unwrap());
+    }
+
+    /// Two workers painting the same missing titles at once do the work
+    /// twice, holding Fonts in turn: the second call only marks that
+    /// more is wanted, and the first says one more painted, so the
+    /// preview is asked for again and a fresh worker paints the rest.
+    #[test]
+    fn a_second_paint_missing_while_one_runs_paints_nothing() {
+        let dirs = scratch("paint-dedupe");
+        let mut editor = Editor::new();
+        for index in 0..2 {
+            editor
+                .apply(Command::AddTextClip {
+                    above: false,
+                    track_id: None,
+                    start: index as f64,
+                    style: Some(concat_project::model::TextStyle {
+                        content: format!("cue {index} words here"),
+                        ..Default::default()
+                    }),
+                    duration: Some(1.0),
+                    offset_y: None,
+                    effects: None,
+                })
+                .expect("a caption is added");
+        }
+        let titles = Titles::new(&dirs);
+        // Hold Fonts, so the first worker blocks inside its first
+        // title's paint: the second call is then guaranteed to arrive
+        // while the first runs, whatever the scheduler does.
+        let fonts = titles.fonts.lock().unwrap_or_else(|e| e.into_inner());
+        let (first, refused) = std::thread::scope(|scope| {
+            let running =
+                scope.spawn(|| titles.paint_missing(editor.project(), 640, 360));
+            // Wait until the worker has claimed the pass, so this call
+            // is the refused one - never the runner, which would block
+            // on the Fonts held here.
+            while !titles.painting.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+            let refused = titles.paint_missing(editor.project(), 640, 360);
+            drop(fonts);
+            (running.join().expect("the worker finishes"), refused)
+        });
+        assert_eq!(refused, 0, "the second call paints nothing");
+        assert_eq!(first, 3, "two painted, plus one for the wanted pass");
+        let (ready, skipped) = titles.clips_ready(editor.project(), 640, 360);
+        assert_eq!((ready.len(), skipped), (2, 0), "painted once, ready now");
         let _ = std::fs::remove_dir_all(dirs.data.parent().unwrap());
     }
 

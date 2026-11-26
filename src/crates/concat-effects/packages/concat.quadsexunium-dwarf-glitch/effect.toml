@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.quadsexunium-dwarf-glitch"
+name = "Quadsexunium Dwarf Glitch"
+kind = "transition"
+category = "Glitch"
+order = 533
+description = "A quadsexunium dwarf shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

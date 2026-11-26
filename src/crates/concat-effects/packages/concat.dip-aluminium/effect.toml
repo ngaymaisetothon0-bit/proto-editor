@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-aluminium"
+name = "Dip to Aluminium"
+kind = "transition"
+category = "Basic"
+order = 99
+description = "The cut dips through aluminium, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

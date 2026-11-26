@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.meitnerium-dwarf-glitch"
+name = "Meitnerium Dwarf Glitch"
+kind = "transition"
+category = "Glitch"
+order = 195
+description = "A meitnerium dwarf shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

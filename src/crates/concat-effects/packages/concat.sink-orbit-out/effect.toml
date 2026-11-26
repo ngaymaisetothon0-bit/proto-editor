@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.sink-orbit-out"
+name = "Sink Orbit Out"
+kind = "effect"
+category = "Motion"
+order = 640
+description = "The clip sinks and orbits out, circling the centre as it shrinks to a speck and settles off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

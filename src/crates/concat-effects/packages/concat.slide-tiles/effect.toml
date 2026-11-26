@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-tiles"
+name = "Slide Tiles"
+kind = "transition"
+category = "Slide"
+order = 44
+description = "The new shot slides in tile by tile, row by row."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

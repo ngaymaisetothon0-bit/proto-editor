@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-grid"
+name = "Slide Grid"
+kind = "transition"
+category = "Slide"
+order = 42
+description = "The new shot slides in cell by cell, up and down like a grid."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

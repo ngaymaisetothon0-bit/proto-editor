@@ -1231,6 +1231,97 @@ component PresetCard inherits Rectangle {
 // and starred by the same `Library` view the inspector reads - with the
 // same auto-fill arithmetic as MediaGrid. Each entry carries its card,
 // drawn by the package's own shader (concat_host::cards).
+// One template in the gallery: its poster, tall as the 9:16 it makes,
+// with the name and the "N slots · Xs" detail under it. A click starts
+// the flow that fills its slots; there is nothing to drag or star.
+component TemplateCard inherits Rectangle {
+    in property <CatalogueEntryData> item;
+    callback picked();
+
+    property <length> tile-h: root.width * 16 / 9;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+
+        tile := Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: root.tile-h;
+            border-radius: Theme.r;
+            background: Theme.well;
+            border-width: 1px;
+            border-color: parent.has-hover ? Theme.line-strong : Theme.line;
+            clip: true;
+
+            if root.item.art.width > 0: Image {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                source: root.item.art;
+                image-fit: cover;
+            }
+
+            if root.item.art.width == 0: Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                glyph: Glyph.slot;
+                size: 22px;
+                tint: Theme.fg-dim;
+            }
+        }
+
+        Text {
+            x: 0;
+            y: root.tile-h + 4px;
+            width: parent.width;
+            text: root.item.name;
+            color: Theme.fg;
+            font-size: Theme.fs-sm;
+            font-weight: 600;
+            overflow: elide;
+        }
+
+        Text {
+            x: 0;
+            y: root.tile-h + 4px + 16px;
+            width: parent.width;
+            text: root.item.description;
+            color: Theme.fg-muted;
+            font-size: Theme.fs-sm;
+            overflow: elide;
+        }
+    }
+}
+
+// The gallery grid: portrait cards in columns, the same arithmetic as
+// ShelfGrid with the card shape turned upright for 9:16 posters.
+component TemplateGrid inherits Rectangle {
+    in property <[CatalogueEntryData]> entries;
+    callback picked(id: string);
+
+    property <length> gap: 8px;
+    property <length> min-card: 96px;
+    property <int> cols: Math.max(1,
+        Math.floor((root.width + root.gap) / (root.min-card + root.gap)));
+    property <length> card-w: (root.width - (root.cols - 1) * root.gap) / root.cols;
+    property <length> card-h: root.card-w * 16 / 9 + 4px + 16px + 16px;
+    property <int> rows: Math.ceil(root.entries.length / root.cols);
+
+    height: root.rows > 0 ? root.rows * (root.card-h + root.gap) - root.gap : 0px;
+
+    for entry[index] in root.entries: TemplateCard {
+        x: Math.mod(index, root.cols) * (root.card-w + root.gap);
+        y: Math.floor(index / root.cols) * (root.card-h + root.gap);
+        width: root.card-w;
+        height: root.card-h;
+        item: entry;
+        picked => { root.picked(entry.id); }
+    }
+}
+
 export component ShelfGrid inherits Rectangle {
     in property <[CatalogueEntryData]> entries;
     /// The mark for an entry with no artwork; see CatalogueItemData.
@@ -1647,6 +1738,119 @@ export component ShapeGrid inherits Rectangle {
     }
 }
 
+/// One photo sticker the shelf offers: its id, which the payload carries,
+/// the name under its card, and the thumbnail Rust decoded from the
+/// bundled PNG.
+export struct StickerCardData {
+    id: string,
+    label: string,
+    image: image,
+}
+
+// One photo sticker, as a card: its picture on a square tile, the name
+// underneath. The picture is contained, not covered, so a wide ribbon or
+// a tall bolt is never cropped.
+component StickerCard inherits Rectangle {
+    in property <StickerCardData> sticker;
+
+    callback placed();
+
+    opacity: drag.dragging ? 0.45 : 1.0;
+
+    property <string> payload: "sticker:\{root.sticker.id}:\{root.sticker.label}";
+
+    drag := DragArea {
+        data: Payload.of(root.payload);
+        drag-image: Payload.preview(root.payload);
+        drag-image-offset-x: -8;
+        drag-image-offset-y: -4;
+        allow-copy: true;
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.placed(); }
+            double-clicked => { root.placed(); }
+
+            tile := Rectangle {
+                y: 0;
+                height: root.width;
+                border-radius: Theme.r;
+                background: Theme.field;
+                border-width: 1px;
+                border-color: touch.has-hover ? Theme.line-strong : Theme.line;
+
+                Image {
+                    x: 8px;
+                    y: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height - 16px;
+                    source: root.sticker.image;
+                    image-fit: contain;
+                }
+            }
+
+            if touch.has-hover: Rectangle {
+                x: parent.width - self.width - 4px;
+                y: parent.height - self.height - 4px;
+                width: 20px;
+                height: 20px;
+                border-radius: Theme.r-xs;
+                background: Theme.scrim;
+
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    glyph: Glyph.plus;
+                    size: 11px;
+                    tint: Theme.on-scrim;
+                }
+            }
+        }
+
+        Text {
+            x: 0;
+            y: tile.height + 4px;
+            width: root.width;
+            height: 14px;
+            text: root.sticker.label;
+            color: Theme.fg-muted;
+            font-size: Theme.fs-sm;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// One shelf of photo stickers: the pictures in `items`, with the same
+// auto-fill arithmetic as ShapeGrid.
+export component StickerGrid inherits Rectangle {
+    /// Placed by a click; a drag carries the same payload itself.
+    callback placed(id: string, label: string);
+
+    in property <[StickerCardData]> items;
+
+    property <length> gap: 8px;
+    property <length> min-card: 88px;
+    property <int> cols: Math.max(1,
+        Math.floor((root.width + root.gap) / (root.min-card + root.gap)));
+    property <length> card-w: (root.width - (root.cols - 1) * root.gap) / root.cols;
+    // A square tile, then the name under it.
+    property <length> card-h: root.card-w + 4px + 14px;
+    property <int> rows: Math.ceil(root.items.length / root.cols);
+
+    height: root.rows > 0 ? root.rows * (root.card-h + root.gap) - root.gap : 0px;
+
+    for entry[index] in root.items: StickerCard {
+        x: Math.mod(index, root.cols) * (root.card-w + root.gap);
+        y: Math.floor(index / root.cols) * (root.card-h + root.gap);
+        width: root.card-w;
+        height: root.card-h;
+        sticker: entry;
+
+        placed => { root.placed(entry.id, entry.label); }
+    }
+}
+
 // ── the pane ─────────────────────────────────────────────────────────────────
 
 // Centred placeholder for a page with nothing on it.
@@ -1699,6 +1903,9 @@ export component MediaPane inherits Rectangle {
     /// See Editor.media-jump-token: turn to the Media page.
     in property <int> jump-token;
     changed jump-token => { root.tab = 0; }
+    /// See Editor.templates-jump-token: turn to the Templates page.
+    in property <int> jump-templates-token;
+    changed jump-templates-token => { root.tab = 6; }
 
     callback import-media();
     callback filter-changed(filter: MediaFilter);
@@ -1731,6 +1938,10 @@ export component MediaPane inherits Rectangle {
     in property <[CatalogueEntryData]> catalogue-audio;
     in property <[CatalogueEntryData]> catalogue-filters;
     in property <[CatalogueEntryData]> catalogue-transitions;
+    /// The Stickers page's photo stickers, by group: the thumbnails Rust
+    /// decodes from the bundled PNGs.
+    in property <[StickerCardData]> stickers-emphasis;
+    in property <[StickerCardData]> stickers-reaction;
     in property <[string]> effect-groups;
     in property <[string]> audio-groups;
     in property <[string]> filter-groups;
@@ -1740,6 +1951,9 @@ export component MediaPane inherits Rectangle {
     /// Stickers page: add the figure `shape` names at the playhead, as a
     /// clip called `label`.
     callback add-shape(shape: string, label: string);
+    /// Stickers page: add the photo sticker `id` names at the playhead,
+    /// as an image clip called `label`.
+    callback add-sticker(id: string, label: string);
     /// Catalogue pages: apply to the selected clip; Rust validates & explains.
     callback apply-effect(effect-id: string);
     callback apply-transition(transition-id: string);
@@ -1753,6 +1967,12 @@ export component MediaPane inherits Rectangle {
     callback apply-audio(effect-id: string);
     /// Templates page: open the save-as-template flow for this project.
     callback save-template();
+    /// The template library, for the Templates page's gallery: one card
+    /// per bundle, its poster as art and "N slots · Xs" as its detail.
+    in property <[CatalogueEntryData]> templates;
+    /// Templates page: a gallery card was picked - start the flow that
+    /// fills its slots and makes a project from it.
+    callback use-template(id: string);
     /// Adjustments page: bring in `.cube` tables as looks of the user's own.
     callback import-lut();
     /// Adjustments page: lay an adjustment layer at the playhead, called
@@ -1794,6 +2014,8 @@ export component MediaPane inherits Rectangle {
     property <bool> text-open: true;
     /// 0 = Titles, 1 = Styles, 2 = Languages
     property <int> text-category;
+    /// Stickers page: 0 = Shapes, 1 = photo stickers.
+    property <int> stickers-category: 0;
     property <bool> stickers-open: true;
     property <bool> transitions-open: true;
     property <bool> effects-open: true;
@@ -2174,9 +2396,8 @@ export component MediaPane inherits Rectangle {
                         }
                     }
 
-                    // Stickers: the one shelf there is, Shapes, so its row
-                    // is always the current one. Pictures and animated
-                    // stickers are shelves for another day.
+                    // Stickers: two shelves - the figures, and the photo
+                    // stickers. The row picks which shelf the page shows.
                     if root.tab == 2: VerticalLayout {
                         spacing: 1px;
                         CategoryHeading {
@@ -2188,7 +2409,14 @@ export component MediaPane inherits Rectangle {
                         if root.stickers-open: CategoryRow {
                             height: 24px;
                             label: I18n.t("mediaPane.shapes");
-                            current: true;
+                            current: root.stickers-category == 0;
+                            clicked => { root.stickers-category = 0; }
+                        }
+                        if root.stickers-open: CategoryRow {
+                            height: 24px;
+                            label: I18n.t("mediaPane.stickerImages");
+                            current: root.stickers-category == 1;
+                            clicked => { root.stickers-category = 1; }
                         }
                     }
 
@@ -2628,12 +2856,44 @@ export component MediaPane inherits Rectangle {
 
                 // The figures. Each card is one shape, placed at the
                 // playhead on a click or dragged onto a lane.
-                if root.tab == 2: HorizontalLayout {
+                if root.tab == 2 && root.stickers-category == 0: HorizontalLayout {
                     padding: 8px;
 
                     ShapeGrid {
                         horizontal-stretch: 1;
                         placed(shape, label) => { root.add-shape(shape, label); }
+                    }
+                }
+
+                // The photo stickers, in two groups. Each card is one
+                // sticker, placed at the playhead on a click or dragged
+                // onto a lane, as an image clip.
+                if root.tab == 2 && root.stickers-category == 1: VerticalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+
+                    Text {
+                        text: I18n.t("mediaPane.stickersEmphasis");
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    StickerGrid {
+                        horizontal-stretch: 1;
+                        items: root.stickers-emphasis;
+                        placed(id, label) => { root.add-sticker(id, label); }
+                    }
+
+                    Text {
+                        text: I18n.t("mediaPane.stickersReaction");
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    StickerGrid {
+                        horizontal-stretch: 1;
+                        items: root.stickers-reaction;
+                        placed(id, label) => { root.add-sticker(id, label); }
                     }
                 }
 
@@ -2771,19 +3031,32 @@ export component MediaPane inherits Rectangle {
 
                 // Templates: the save affordance, then the gallery of saved
                 // templates, which shows its empty state until one is saved.
-                if root.tab == 6: HorizontalLayout {
+                if root.tab == 6: VerticalLayout {
                     padding: 8px;
+                    spacing: 8px;
 
                     ImportButton {
                         label: I18n.t("mediaPane.saveProjectTemplate");
                         glyph: Glyph.slot;
                         clicked => { root.save-template(); }
                     }
-                }
 
-                if root.tab == 6: Empty {
-                    glyph: Glyph.slot;
-                    text: I18n.t("mediaPane.noTemplatesYetMark");
+                    if root.templates.length > 0: Text {
+                        text: I18n.t("mediaPane.myTemplates");
+                        color: Theme.fg;
+                        font-size: Theme.fs-lg;
+                        font-weight: 600;
+                    }
+
+                    if root.templates.length > 0: TemplateGrid {
+                        entries: root.templates;
+                        picked(id) => { root.use-template(id); }
+                    }
+
+                    if root.templates.length == 0: Empty {
+                        glyph: Glyph.slot;
+                        text: I18n.t("mediaPane.noTemplatesYetMark");
+                    }
                 }
             }
         }

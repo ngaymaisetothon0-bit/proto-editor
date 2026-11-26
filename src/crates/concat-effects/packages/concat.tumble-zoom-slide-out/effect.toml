@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.tumble-zoom-slide-out"
+name = "Tumble Zoom Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1819
+description = "The clip tumbles, zooms and slides out, turning end over end as it shrinks to the left over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

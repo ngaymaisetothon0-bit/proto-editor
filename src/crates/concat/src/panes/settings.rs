@@ -761,13 +761,31 @@ impl SettingsPane {
                 .collect();
         }
         // An engine with nothing chosen falls back to whatever is installed,
-        // rather than silently having no model at all.
-        for list in [&mut self.transcribers, &mut self.voices] {
-            if !list.iter().any(|model| model.active && model.installed)
-                && let Some(first) = list.iter_mut().find(|model| model.installed)
-            {
-                first.active = true;
+        // rather than silently having no model at all. The transcriber
+        // prefers "small" over the first installed model: on Tai's real
+        // Vietnamese voice small is dramatically more accurate than base
+        // (WER 74% -> 43% on a 100-word clip, 31 fewer errors) and still
+        // faster than realtime, so it is the default when nothing was
+        // explicitly chosen. A model explicitly chosen in Settings keeps
+        // its choice: this only fills the gap.
+        if !self.transcribers.iter().any(|model| model.active && model.installed) {
+            let at = self
+                .transcribers
+                .iter()
+                .position(|model| model.id == "small" && model.installed)
+                .or_else(|| {
+                    self.transcribers
+                        .iter()
+                        .position(|model| model.installed)
+                });
+            if let Some(at) = at {
+                self.transcribers[at].active = true;
             }
+        }
+        if !self.voices.iter().any(|model| model.active && model.installed)
+            && let Some(first) = self.voices.iter_mut().find(|model| model.installed)
+        {
+            first.active = true;
         }
     }
 

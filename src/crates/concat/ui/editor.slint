@@ -8,7 +8,7 @@ import {
 import {
     CurveData, CurveGroupData, WheelData, WheelGroupData,
 } from "inspector/grading.slint";
-import { MediaFilter, MediaItemData, TextPresetData } from "workspace/media-pane.slint";
+import { MediaFilter, MediaItemData, StickerCardData, TextPresetData } from "workspace/media-pane.slint";
 import { DockDivider, DockSide, SeatBox } from "dock.slint";
 import { PaneKind } from "workspace/pane-switcher.slint";
 import { MenuItemData } from "primitives/context-menu.slint";
@@ -84,6 +84,9 @@ export global Editor {
     /// Bumped when the library should turn to its Media page: a file the
     /// editor made and put in the bin, selected, is there to be seen.
     in-out property <int> media-jump-token;
+    /// Bumped when the library should turn to its Templates page: the
+    /// launch screen's "From template" was used.
+    in-out property <int> templates-jump-token;
 
     callback import-media();
     callback media-filter-changed(filter: MediaFilter);
@@ -108,12 +111,18 @@ export global Editor {
     in-out property <[TextPresetData]> style-presets;
     /// The presets for other writing, for its Languages shelf.
     in-out property <[TextPresetData]> language-presets;
+    /// The Stickers page's photo stickers, by group.
+    in-out property <[StickerCardData]> stickers-emphasis;
+    in-out property <[StickerCardData]> stickers-reaction;
     /// A title placed at the playhead in the look `preset` names;
     /// "default" is the plain title.
     callback library-add-text(preset: string);
     /// The Stickers page placed a shape: which figure, and what to call
     /// the clip, in the interface's language.
     callback library-add-shape(shape: string, label: string);
+    /// The Stickers page placed a photo sticker: which sticker, and what
+    /// to call the clip, in the interface's language.
+    callback library-add-sticker(id: string, label: string);
     callback library-apply-effect(effect-id: string);
     callback library-apply-transition(transition-id: string);
     /// Filters page: lay the look down as a layer at the playhead.
@@ -127,6 +136,8 @@ export global Editor {
     in-out property <string> library-audition;
     callback library-apply-audio(effect-id: string);
     callback library-save-template();
+    /// A gallery card was picked: fill its slots and make a project.
+    callback library-use-template(id: string);
     /// Adjustments page: import `.cube` tables as looks of the user's own,
     /// which its LUTs shelf lists.
     callback library-import-lut();
@@ -174,6 +185,8 @@ export global Editor {
     /// The looks made from tables - the user's imported LUTs - which the
     /// Adjustments page lists and the Filters page does not.
     in-out property <[CatalogueEntryData]> catalogue-luts;
+    /// The template library, for the Templates page's gallery.
+    in-out property <[CatalogueEntryData]> templates;
     /// The adjustment layer's card: the colour panel's package at work.
     in-out property <image> adjustment-art;
     in-out property <[CatalogueEntryData]> catalogue-audio;

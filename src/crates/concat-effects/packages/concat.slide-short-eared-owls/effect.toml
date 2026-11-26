@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-short-eared-owls"
+name = "Slide Short-eared Owls"
+kind = "transition"
+category = "Slide"
+order = 341
+description = "The new shot slides in short-eared owls by short-eared owls, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

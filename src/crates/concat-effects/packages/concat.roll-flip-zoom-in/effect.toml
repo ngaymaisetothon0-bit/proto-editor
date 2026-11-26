@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.roll-flip-zoom-in"
+name = "Roll Flip Zoom In"
+kind = "effect"
+category = "Motion"
+order = 1565
+description = "The clip rolls, flips and zooms in, turning a full circle as it turns sideways and grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

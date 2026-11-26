@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.roll-circle-zoom-in"
+name = "Roll Circle Zoom In"
+kind = "effect"
+category = "Motion"
+order = 1309
+description = "The clip rolls, circles and zooms in, turning a full circle as it opens from a dot and grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

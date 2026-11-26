@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-ivory"
+name = "Dip to Ivory"
+kind = "transition"
+category = "Basic"
+order = 34
+description = "The cut dips through ivory, like a soft flash of white."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

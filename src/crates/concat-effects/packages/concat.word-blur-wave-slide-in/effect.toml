@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-wave-slide-in"
+name = "Word Blur Wave Slide In"
+kind = "effect"
+category = "Motion"
+order = 519
+description = "Each word slides down into place while rippling like a wave travelling across the picture, sharpening out of a soft blur, one after another."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 1.0
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

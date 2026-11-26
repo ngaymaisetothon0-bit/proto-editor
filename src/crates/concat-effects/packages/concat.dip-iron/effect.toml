@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-iron"
+name = "Dip to Iron"
+kind = "transition"
+category = "Basic"
+order = 94
+description = "The cut dips through iron, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

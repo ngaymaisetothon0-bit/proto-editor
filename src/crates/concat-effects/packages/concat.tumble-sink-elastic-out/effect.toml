@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.tumble-sink-elastic-out"
+name = "Tumble Sink Elastic Out"
+kind = "effect"
+category = "Motion"
+order = 2251
+description = "The clip tumbles, sinks and stretches out, turning end over end while its scale stretches away and it settles off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

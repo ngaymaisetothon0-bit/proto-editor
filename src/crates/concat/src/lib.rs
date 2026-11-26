@@ -359,6 +359,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         editor.set_catalogue_effects(ModelRc::from(models.catalogue_effects.clone()));
         editor.set_catalogue_filters(ModelRc::from(models.catalogue_filters.clone()));
         editor.set_catalogue_luts(ModelRc::from(models.catalogue_luts.clone()));
+        editor.set_templates(ModelRc::from(models.templates.clone()));
         editor.set_catalogue_audio(ModelRc::from(models.catalogue_audio.clone()));
         editor.set_catalogue_transitions(ModelRc::from(models.catalogue_transitions.clone()));
         editor.set_effect_groups(ModelRc::from(models.effect_groups.clone()));
@@ -386,6 +387,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
             .set_views(ModelRc::from(models.library_views.clone()));
         editor.set_menu_items(ModelRc::from(models.menu.clone()));
         app.set_caption_models(ModelRc::from(models.caption_models.clone()));
+        app.set_caption_languages(ModelRc::from(models.caption_languages.clone()));
         app.set_speech_models(ModelRc::from(models.speech_models.clone()));
         app.set_speech_model_details(ModelRc::from(models.speech_model_details.clone()));
         app.set_speech_voices(ModelRc::from(models.speakers.clone()));
@@ -413,9 +415,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         editor.set_seats(ModelRc::from(models.seats.clone()));
         editor.set_dividers(ModelRc::from(models.dividers.clone()));
         app.set_recents(ModelRc::from(models.recents.clone()));
+        // The bundled photo stickers, decoded once: the shelf's thumbnails.
+        models.stickers_emphasis.set_vec(sticker_cards(concat_host::stickers::StickerGroup::Emphasis));
+        models.stickers_reaction.set_vec(sticker_cards(concat_host::stickers::StickerGroup::Reaction));
         editor.set_text_presets(ModelRc::from(models.text_presets.clone()));
         editor.set_style_presets(ModelRc::from(models.style_presets.clone()));
         editor.set_language_presets(ModelRc::from(models.language_presets.clone()));
+        editor.set_stickers_emphasis(ModelRc::from(models.stickers_emphasis.clone()));
+        editor.set_stickers_reaction(ModelRc::from(models.stickers_reaction.clone()));
         editor.set_font_families(ModelRc::from(models.font_families.clone()));
         app.global::<FontSearch>()
             .set_matches(ModelRc::from(models.font_matches.clone()));
@@ -533,23 +540,33 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_titlebar_close(|| {
         log::info!("close: titlebar X pressed");
         Shell::with(|shell, app| {
-            let outcome = close_window(
-                || shell.studio.borrow_mut().close_project(),
-                || {
-                    log::info!("close: project closed, hiding window");
-                    app.window().hide().ok();
-                    slint::quit_event_loop().ok();
-                    log::info!("close: quit_event_loop called");
-                },
-            );
-            if let Err(error) = outcome {
-                // The save failed and `close_project` left the session
-                // open, so the window stays up. Its notice is published
-                // here or nobody would see it.
-                log::warn!("close: not closing, project could not be saved: {error}");
-                shell.studio.borrow_mut().offer_quit_without_saving(error);
-                shell.studio.borrow_mut().refresh_art();
-                shell.studio.borrow().publish(&app, &shell.models);
+            // A project open means X goes back to the launch screen, the
+            // way the File menu's Close project does; only from the
+            // launch screen itself does X leave the app.
+            let had_project = !shell.studio.borrow().on_start;
+            let closed = shell.studio.borrow_mut().close_project();
+            match closed {
+                Ok(()) => {
+                    if had_project {
+                        log::info!("close: project closed, back to launch screen");
+                        shell.studio.borrow_mut().refresh_art();
+                        shell.studio.borrow().publish(&app, &shell.models);
+                    } else {
+                        log::info!("close: project closed, hiding window");
+                        app.window().hide().ok();
+                        slint::quit_event_loop().ok();
+                        log::info!("close: quit_event_loop called");
+                    }
+                }
+                Err(error) => {
+                    // The save failed and `close_project` left the session
+                    // open, so the window stays up. Its notice is published
+                    // here or nobody would see it.
+                    log::warn!("close: not closing, project could not be saved: {error}");
+                    shell.studio.borrow_mut().offer_quit_without_saving(error);
+                    shell.studio.borrow_mut().refresh_art();
+                    shell.studio.borrow().publish(&app, &shell.models);
+                }
             }
         });
     });
@@ -558,22 +575,34 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.window().on_close_requested(|| {
         log::info!("close: system close request (Alt+F4 / taskbar)");
         let saved = std::cell::Cell::new(true);
+        // Set when the request should really leave the app: a project
+        // open means X goes back to the launch screen, and only from
+        // the launch screen itself does X quit.
+        let leave = std::cell::Cell::new(false);
         Shell::with(|shell, app| {
-            let outcome = close_window(
-                || shell.studio.borrow_mut().close_project(),
-                || {
-                    slint::quit_event_loop().ok();
-                },
-            );
-            if let Err(error) = outcome {
-                saved.set(false);
-                log::warn!("close: not closing, project could not be saved: {error}");
-                shell.studio.borrow_mut().offer_quit_without_saving(error);
-                shell.studio.borrow_mut().refresh_art();
-                shell.studio.borrow().publish(&app, &shell.models);
+            let had_project = !shell.studio.borrow().on_start;
+            let closed = shell.studio.borrow_mut().close_project();
+            match closed {
+                Ok(()) => {
+                    if had_project {
+                        log::info!("close: project closed, back to launch screen");
+                        shell.studio.borrow_mut().refresh_art();
+                        shell.studio.borrow().publish(&app, &shell.models);
+                    } else {
+                        leave.set(true);
+                        slint::quit_event_loop().ok();
+                    }
+                }
+                Err(error) => {
+                    saved.set(false);
+                    log::warn!("close: not closing, project could not be saved: {error}");
+                    shell.studio.borrow_mut().offer_quit_without_saving(error);
+                    shell.studio.borrow_mut().refresh_art();
+                    shell.studio.borrow().publish(&app, &shell.models);
+                }
             }
         });
-        if saved.get() {
+        if saved.get() && leave.get() {
             slint::CloseRequestResponse::HideWindow
         } else {
             slint::CloseRequestResponse::KeepWindowShown
@@ -667,6 +696,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     app.on_start_open(on_window!(|state| {
         state.handle(Msg::Start(StartMsg::Open));
+    }));
+    app.on_start_from_template(on_window!(|state| {
+        state.handle(Msg::Start(StartMsg::FromTemplate));
     }));
     app.on_start_open_recent(on_window!(|state, path: SharedString| {
         state.handle(Msg::Start(StartMsg::OpenRecent(path.to_string())));
@@ -874,6 +906,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
             state.place_at_playhead(&format!("shape:{shape}:{label}"));
         }
     ));
+    // A photo sticker from the Stickers page, named in the interface's language.
+    editor.on_library_add_sticker(on_window!(
+        |state, id: SharedString, label: SharedString| {
+            state.place_at_playhead(&format!("sticker:{id}:{label}"));
+        }
+    ));
     // A filter is a layer over a span of the timeline; an effect goes on
     // the selected clip's chain, and audio on the sound's.
     editor.on_library_apply_filter(on_window!(
@@ -905,6 +943,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     editor.on_library_save_template(on_window!(|state| {
         state.save_template();
+    }));
+    editor.on_library_use_template(on_window!(|state, id: SharedString| {
+        state.use_template(id.as_str());
     }));
     // Nothing borrowed: the dialog is asked on a turn of its own, and the
     // files it answers with are imported there; see `host::after_dialog`.
@@ -2059,6 +2100,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_captions_model_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Captions(CaptionsMsg::ModelChanged(index)));
     }));
+    app.on_captions_language_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::LanguageChanged(index)));
+    }));
+    app.on_captions_translate_to_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Captions(CaptionsMsg::TranslateToChanged(index)));
+    }));
     app.on_captions_placement_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Captions(CaptionsMsg::PlacementChanged(index)));
     }));
@@ -2118,6 +2165,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     app.on_speech_voice_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Speech(SpeechMsg::VoiceChanged(index)));
+    }));
+    app.on_speech_voice_language_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Speech(SpeechMsg::VoiceLanguageChanged(index)));
     }));
     app.on_speech_model_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Speech(SpeechMsg::ModelChanged(index)));
@@ -2768,4 +2818,31 @@ mod tests {
         assert!(outcome.is_err());
         assert!(!relaunched.get(), "nothing is relaunched on a failed save");
     }
+}
+
+/// One shelf of the bundled photo stickers, as the Stickers page shows it.
+fn sticker_cards(group: concat_host::stickers::StickerGroup) -> Vec<StickerCardData> {
+    concat_host::stickers::STICKERS
+        .iter()
+        .filter(|sticker| sticker.group == group)
+        .map(|sticker| StickerCardData {
+            id: sticker.id.into(),
+            label: i18n::t(sticker.label).into(),
+            image: sticker_image(sticker.bytes),
+        })
+        .collect()
+}
+
+/// A bundled PNG's bytes as a Slint image, for a shelf thumbnail.
+fn sticker_image(bytes: &[u8]) -> slint::Image {
+    let Ok(image) = image::load_from_memory(bytes) else {
+        return slint::Image::default();
+    };
+    let rgba = image.to_rgba8();
+    let (width, height) = (rgba.width(), rgba.height());
+    slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+        rgba.as_raw(),
+        width,
+        height,
+    ))
 }

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-rockhopper-penguins"
+name = "Slide Rockhopper Penguins"
+kind = "transition"
+category = "Slide"
+order = 349
+description = "The new shot slides in rockhopper penguins by rockhopper penguins, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

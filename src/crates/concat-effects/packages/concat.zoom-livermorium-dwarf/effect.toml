@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-livermorium-dwarf"
+name = "Zoom Livermorium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 252
+description = "The camera zooms and livermorium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

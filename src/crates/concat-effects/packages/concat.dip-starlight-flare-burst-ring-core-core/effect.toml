@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-starlight-flare-burst-ring-core-core"
+name = "Dip to Starlight Flare Burst Ring Core Core"
+kind = "transition"
+category = "Basic"
+order = 654
+description = "The cut dips through the starlight flare burst ring core core, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

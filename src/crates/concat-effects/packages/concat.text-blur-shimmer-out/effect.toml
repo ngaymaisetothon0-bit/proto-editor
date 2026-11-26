@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.text-blur-shimmer-out"
+name = "Text Blur Shimmer Out"
+kind = "effect"
+category = "Motion"
+order = 2368
+description = "The whole title shimmers away, its brightness rippling, while blurring away over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-bloom-zoom-spin-out"
+name = "Word Blur Bloom Zoom Spin Out"
+kind = "effect"
+category = "Motion"
+order = 1326
+description = "Each word blooms away, its brightness fading to dark, and grows away to a bigger size as it turns a quarter turn away, blurring away, last word first, over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

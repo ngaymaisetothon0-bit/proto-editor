@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-crickets"
+name = "Slide Crickets"
+kind = "transition"
+category = "Slide"
+order = 89
+description = "The new shot slides in cricket by cricket, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

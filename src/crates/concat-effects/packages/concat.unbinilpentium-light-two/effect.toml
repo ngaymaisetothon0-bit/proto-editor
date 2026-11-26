@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.unbinilpentium-light-two"
+name = "Unbinilpentium Light Two"
+kind = "filter"
+category = "Everyday"
+order = 320
+intensity = "tone"
+description = "A unbinilpentium light two in the morning: plain, warm, bright — an ordinary good day."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "morning"
+label = "Morning"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

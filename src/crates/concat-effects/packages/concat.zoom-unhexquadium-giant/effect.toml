@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-unhexquadium-giant"
+name = "Zoom Unhexquadium Giant"
+kind = "transition"
+category = "Zoom"
+order = 327
+description = "The camera zooms and unhexquadium giants into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

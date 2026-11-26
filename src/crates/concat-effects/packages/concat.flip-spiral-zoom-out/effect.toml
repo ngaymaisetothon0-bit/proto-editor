@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.flip-spiral-zoom-out"
+name = "Flip Spiral Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1579
+description = "The clip flips, spirals and zooms out, winding twice as it turns sideways and shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-marsh-wrens"
+name = "Slide Marsh Wrens"
+kind = "transition"
+category = "Slide"
+order = 596
+description = "The new shot slides in marsh wrens by marsh wrens, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

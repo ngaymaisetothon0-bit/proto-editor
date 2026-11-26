@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.drop-tumble-zoom-out"
+name = "Drop Tumble Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1039
+description = "The clip drops, tumbles and zooms out, turning end over end as it shrinks and falls off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

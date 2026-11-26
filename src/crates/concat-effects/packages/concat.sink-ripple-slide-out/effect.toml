@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.sink-ripple-slide-out"
+name = "Sink Ripple Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1196
+description = "The clip sinks, ripples and slides out, its wave growing as it glides away and settles off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.roll-wave-slide-out"
+name = "Roll Wave Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1418
+description = "The clip rolls, waves and slides out, turning a full circle as it undulates and glides away over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

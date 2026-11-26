@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-ferruginous-hawks"
+name = "Slide Ferruginous Hawks"
+kind = "transition"
+category = "Slide"
+order = 470
+description = "The new shot slides in ferruginous hawks by ferruginous hawks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.tredecvigecvigecvigecvigecvigecvigecvigecvigecvigecvigecvigecagecricette"
+name = "Tredecvigecvigecvigecvigecvigecvigecvigecvigecvigecvigecvigecagecricette"
+kind = "filter"
+category = "Cinematic"
+order = 440
+intensity = "tone"
+description = "A tredecvigecvigecvigecvigecvigecvigecvigecvigecvigecvigecvigecagecricette on the big screen: warm light, deep shadows, three hundred and thirty-one voices in light."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "verse"
+label = "Verse"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

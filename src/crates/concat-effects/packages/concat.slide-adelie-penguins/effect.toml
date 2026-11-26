@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-adelie-penguins"
+name = "Slide Adélie Penguins"
+kind = "transition"
+category = "Slide"
+order = 345
+description = "The new shot slides in adélie penguins by adélie penguins, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

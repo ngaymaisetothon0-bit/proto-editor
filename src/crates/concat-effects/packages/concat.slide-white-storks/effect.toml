@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-storks"
+name = "Slide White Storks"
+kind = "transition"
+category = "Slide"
+order = 353
+description = "The new shot slides in white storks by white storks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

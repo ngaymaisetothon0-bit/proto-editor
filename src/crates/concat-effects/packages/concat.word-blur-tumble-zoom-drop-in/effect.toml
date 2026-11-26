@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-tumble-zoom-drop-in"
+name = "Word Blur Tumble Zoom Drop In"
+kind = "effect"
+category = "Motion"
+order = 1123
+description = "Each word tumbles into place, turning end over end as it settles down from 150% size and drops in from above, sharpening out of a soft blur, one after another."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 1.0
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

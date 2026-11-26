@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-blue-gray-tanager"
+name = "Slide Blue-gray Tanager"
+kind = "transition"
+category = "Slide"
+order = 639
+description = "The new shot slides in blue-gray tanager by blue-gray tanager, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

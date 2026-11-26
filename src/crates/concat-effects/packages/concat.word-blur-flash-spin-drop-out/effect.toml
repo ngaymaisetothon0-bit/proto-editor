@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-flash-spin-drop-out"
+name = "Word Blur Flash Spin Drop Out"
+kind = "effect"
+category = "Motion"
+order = 802
+description = "Each word flares to 3x brightness as it spins to -90 degrees and drops away, blurring away, last word first, over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

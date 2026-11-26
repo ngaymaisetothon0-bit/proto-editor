@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-ripple-zoom-in"
+name = "Swing Ripple Zoom In"
+kind = "effect"
+category = "Motion"
+order = 1887
+description = "The clip swings, ripples and zooms in, rocking as its rings spread and it grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

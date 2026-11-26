@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-buttonquails"
+name = "Slide Buttonquails"
+kind = "transition"
+category = "Slide"
+order = 271
+description = "The new shot slides in buttonquails by buttonquails, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

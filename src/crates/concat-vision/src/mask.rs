@@ -142,6 +142,29 @@ impl Mask {
         out
     }
 
+    /// The mask between this one and `other`: each pixel the linear blend
+    /// of the two, `t` of the way from this to the other. `t` outside
+    /// `0..=1` reads as the nearer end. Two masks of different sizes blend
+    /// as nothing: the caller only ever blends two masks from one store,
+    /// which are the same size.
+    pub fn blended(&self, other: &Mask, t: f32) -> Option<Mask> {
+        if self.width != other.width || self.height != other.height {
+            return None;
+        }
+        let t = t.clamp(0.0, 1.0);
+        let data: Vec<u8> = self
+            .data
+            .iter()
+            .zip(other.data.iter())
+            .map(|(&a, &b)| (f32::from(a) * (1.0 - t) + f32::from(b) * t + 0.5) as u8)
+            .collect();
+        Some(Mask {
+            width: self.width,
+            height: self.height,
+            data,
+        })
+    }
+
     /// The mask as an eight-bit greyscale PNG.
     pub fn to_png(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -254,5 +277,17 @@ mod tests {
         let back = Mask::from_png(&mask.to_png()).expect("decodes");
         assert_eq!(back, mask);
         assert!(Mask::from_png(b"not a png").is_none());
+    }
+
+    #[test]
+    fn a_blend_is_each_end_at_its_end_and_halfway_between() {
+        let a = Mask::filled(4, 2, 0);
+        let b = Mask::filled(4, 2, 200);
+        assert_eq!(a.blended(&b, 0.0).unwrap().at(0, 0), 0);
+        assert_eq!(a.blended(&b, 1.0).unwrap().at(0, 0), 200);
+        assert_eq!(a.blended(&b, 0.5).unwrap().at(0, 0), 100);
+        assert_eq!(a.blended(&b, -1.0).unwrap().at(0, 0), 0);
+        assert_eq!(a.blended(&b, 2.0).unwrap().at(0, 0), 200);
+        assert!(a.blended(&Mask::filled(2, 2, 0), 0.5).is_none());
     }
 }

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.roll-drift-zoom-out"
+name = "Roll Drift Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1406
+description = "The clip rolls, drifts and zooms out, turning a full circle as it glides diagonally and shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

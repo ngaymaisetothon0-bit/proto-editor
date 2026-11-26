@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-squall"
+name = "Zoom Squall"
+kind = "transition"
+category = "Zoom"
+order = 90
+description = "The camera zooms and squalls into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

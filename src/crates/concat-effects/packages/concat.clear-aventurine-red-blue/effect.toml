@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.clear-aventurine-red-blue"
+name = "Clear Aventurine Red Blue"
+kind = "filter"
+category = "Color"
+order = 542
+intensity = "tone"
+description = "Clear Aventurine red blue: vivid, rich and precious, a gem colour."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "gem"
+label = "Gem"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

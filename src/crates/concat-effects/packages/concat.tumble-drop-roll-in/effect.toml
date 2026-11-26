@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.tumble-drop-roll-in"
+name = "Tumble Drop Roll In"
+kind = "effect"
+category = "Motion"
+order = 1954
+description = "The clip tumbles, drops and rolls in, turning end over end as its turn settles and it falls into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

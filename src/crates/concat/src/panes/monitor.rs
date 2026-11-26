@@ -142,6 +142,20 @@ impl MonitorPane {
     /// Applies one message. The studio is the rest of the window; while
     /// this runs the studio's copy of the pane is a blank it must not read.
     pub fn update(&mut self, msg: MonitorMsg, studio: &mut Studio) {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the main
+        // thread stalls ~152s, and texture_of is ruled out. Log this call
+        // if it is slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("MAIN_SLOW {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("monitor update", std::time::Instant::now());
+
         match msg {
             MonitorMsg::Request => self.request(studio),
             MonitorMsg::Frame(result, spec) => {
@@ -164,21 +178,54 @@ impl MonitorPane {
                         .monitor
                         .texture_of(&sources, spec)
                         .and_then(|texture| {
-                            slint::Image::try_from(texture)
-                                .map_err(|error| format!("preview texture: {error}"))
+                            // Temporary diagnostic for the 2026-11-20 open
+                            // freeze: monitor update took 137s, texture_of
+                            // ruled out. Time the texture -> Slint image
+                            // conversion. Remove once the freeze is found.
+                            let started = std::time::Instant::now();
+                            let image = slint::Image::try_from(texture);
+                            let took = started.elapsed();
+                            if took.as_millis() > 1000 {
+                                log::warn!("FRAME_STEP try_from took {:?}", took);
+                            }
+                            image.map_err(|error| format!("preview texture: {error}"))
                         }),
                     Ok(Picture::Pixels(bytes, width, height)) => {
+                        // Temporary diagnostic, same freeze as try_from
+                        // above. Time the CPU pixel copy.
+                        let started = std::time::Instant::now();
                         let buffer =
                             slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
                                 &bytes, width, height,
                             );
+                        let took = started.elapsed();
+                        if took.as_millis() > 1000 {
+                            log::warn!("FRAME_STEP clone_from_slice took {:?}", took);
+                        }
                         Ok(slint::Image::from_rgba8(buffer))
                     }
                     Err(error) => Err(error),
                 };
+                // Temporary diagnostic, same freeze as try_from above.
+                // Time the tail: image assign / error notify + the next
+                // frame request.
+                let tail_started = std::time::Instant::now();
                 match picture {
-                    Ok(image) => self.image = image,
+                    Ok(image) => {
+                        // Temporary diagnostic for the 2026-11-20 white
+                        // screen: did the frame arrive, how big is it, and
+                        // how long did it take? Remove once it is found.
+                        let size = image.size();
+                        log::info!(
+                            "FRAME_DIAG frame ok: {}x{} (wait {:?})",
+                            size.width,
+                            size.height,
+                            wait
+                        );
+                        self.image = image;
+                    }
                     Err(error) => {
+                        log::info!("FRAME_DIAG frame err: {error} (wait {:?})", wait);
                         log::warn!("preview: {error}");
                         if !self.failed {
                             self.failed = true;
@@ -188,6 +235,10 @@ impl MonitorPane {
                 }
                 if self.wanted {
                     self.request(studio);
+                }
+                let tail_took = tail_started.elapsed();
+                if tail_took.as_millis() > 1000 {
+                    log::warn!("FRAME_STEP tail took {:?}", tail_took);
                 }
             }
             MonitorMsg::QualityChanged(index) => {
@@ -224,6 +275,21 @@ impl MonitorPane {
     /// Asks the engine for the frame at the playhead - or under the pointer,
     /// while the preview axis has it - one at a time.
     fn request(&mut self, studio: &mut Studio) {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the
+        // Frame handler took 145s but try_from / clone / tail / texture_of
+        // are all innocent, so the stall is in a Request, not a Frame.
+        // Log this call if it is slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("REQUEST_STEP {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _slow = Slow("monitor request", std::time::Instant::now());
+
         if studio.on_start || studio.session.is_none() {
             return;
         }
@@ -233,7 +299,7 @@ impl MonitorPane {
         }
         let (width, height) =
             Self::frame_size(self.quality_of(studio.project()), studio.output_size());
-        let Some((clips, settings)) = studio.preview_clips() else {
+        let Some((clips, settings)) = studio.preview_clips_deferred() else {
             return;
         };
         let quality = self.quality_of(studio.project());

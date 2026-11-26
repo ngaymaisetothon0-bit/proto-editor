@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.ripple-zoom-in"
+name = "Ripple Zoom In"
+kind = "effect"
+category = "Motion"
+order = 321
+description = "The clip ripples and zooms in, its rings spreading as it grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

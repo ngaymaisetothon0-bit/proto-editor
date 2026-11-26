@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-rise-shimmer-in"
+name = "Swing Rise Shimmer In"
+kind = "effect"
+category = "Motion"
+order = 2355
+description = "The clip swings, rises and shimmers in, rocking as its glow settles and it floats up into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

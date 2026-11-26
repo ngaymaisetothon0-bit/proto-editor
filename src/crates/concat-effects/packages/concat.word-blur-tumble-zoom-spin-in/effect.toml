@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-tumble-zoom-spin-in"
+name = "Word Blur Tumble Zoom Spin In"
+kind = "effect"
+category = "Motion"
+order = 971
+description = "Each word tumbles into place, turning end over end as it drops to its rest place, as it settles down from 150% size and turns a quarter turn, sharpening out of a soft blur, one after another."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 1.0
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

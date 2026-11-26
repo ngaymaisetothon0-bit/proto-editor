@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.bihexbium-light"
+name = "Bihexbium Light"
+kind = "filter"
+category = "Light"
+order = 350
+intensity = "tone"
+description = "Bihexbium light on a bright day: cool, clean, sharp — noon light."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "noon"
+label = "Noon"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

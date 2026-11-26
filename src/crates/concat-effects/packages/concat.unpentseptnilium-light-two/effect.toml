@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.unpentseptnilium-light-two"
+name = "Unpentseptnilium Light Two"
+kind = "filter"
+category = "Everyday"
+order = 685
+intensity = "tone"
+description = "A unpentseptnilium light two in the morning: plain, warm, bright — an ordinary good day."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "morning"
+label = "Morning"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-chessboard"
+name = "Slide Chessboard"
+kind = "transition"
+category = "Slide"
+order = 41
+description = "The new shot slides in cell by cell, like a chessboard."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

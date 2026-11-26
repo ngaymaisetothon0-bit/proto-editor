@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-hornets"
+name = "Slide Hornets"
+kind = "transition"
+category = "Slide"
+order = 86
+description = "The new shot slides in hornet by hornet, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

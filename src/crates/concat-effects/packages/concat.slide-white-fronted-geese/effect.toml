@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-fronted-geese"
+name = "Slide White-fronted Geese"
+kind = "transition"
+category = "Slide"
+order = 313
+description = "The new shot slides in white-fronted geese by white-fronted geese, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

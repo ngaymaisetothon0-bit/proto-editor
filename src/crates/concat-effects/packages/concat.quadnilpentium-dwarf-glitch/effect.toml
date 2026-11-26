@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.quadnilpentium-dwarf-glitch"
+name = "Quadnilpentium Dwarf Glitch"
+kind = "transition"
+category = "Glitch"
+order = 481
+description = "A quadnilpentium dwarf shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

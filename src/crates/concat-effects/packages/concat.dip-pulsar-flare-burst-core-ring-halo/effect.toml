@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-pulsar-flare-burst-core-ring-halo"
+name = "Dip to Pulsar Flare Burst Core Ring Halo"
+kind = "transition"
+category = "Basic"
+order = 697
+description = "The cut dips through the pulsar flare burst core ring halo, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

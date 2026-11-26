@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-glitch-zoom-out"
+name = "Swing Glitch Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1896
+description = "The clip swings, glitches and zooms out, rocking as its picture slices sideways and it shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

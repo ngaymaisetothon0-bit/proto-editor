@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-black-whiskered-vireo"
+name = "Slide Black-whiskered Vireo"
+kind = "transition"
+category = "Slide"
+order = 632
+description = "The new shot slides in black-whiskered vireo by black-whiskered vireo, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

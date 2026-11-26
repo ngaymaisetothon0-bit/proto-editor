@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-mosaic"
+name = "Slide Mosaic"
+kind = "transition"
+category = "Slide"
+order = 43
+description = "The new shot slides in cell by cell, like a mosaic."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

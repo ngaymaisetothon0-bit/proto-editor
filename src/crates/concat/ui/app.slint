@@ -159,6 +159,8 @@ export component App inherits Window {
     callback start-create();
     /// Open a project that already exists, picked from disk.
     callback start-open();
+    /// From template: open a project and turn the library to its Templates page.
+    callback start-from-template();
     callback start-open-recent(path: string);
     callback start-forget-recent(path: string);
     callback start-reveal-recent(path: string);
@@ -310,11 +312,14 @@ export component App inherits Window {
     /// is installed, so they are handed over as models.
     in property <CaptionsSheetData> captions;
     in property <[string]> caption-models;
+    in property <[string]> caption-languages;
     callback captions-closed();
     callback captions-voice-toggled(on: bool);
     callback captions-source-changed(index: int);
     callback captions-text-edited(text: string);
     callback captions-model-changed(index: int);
+    callback captions-language-changed(index: int);
+    callback captions-translate-to-changed(index: int);
     callback captions-placement-changed(index: int);
     callback captions-size-changed(index: int);
     callback captions-begin();
@@ -348,6 +353,7 @@ export component App inherits Window {
     callback speech-closed();
     callback speech-text-edited(text: string);
     callback speech-voice-changed(index: int);
+    callback speech-voice-language-changed(index: int);
     callback speech-model-changed(index: int);
     callback speech-speed-changed(value: float);
     callback speech-quality-changed(index: int);
@@ -608,6 +614,7 @@ export component App inherits Window {
 
                 compose => { root.start-compose(); }
                 open => { root.start-open(); }
+                from-template => { root.start-from-template(); }
                 open-settings => { root.open-settings(); }
                 open-recent(path) => { root.start-open-recent(path); }
                 forget-recent(path) => { root.start-forget-recent(path); }
@@ -700,12 +707,15 @@ export component App inherits Window {
             height: root.height;
             data: root.captions;
             models: root.caption-models;
+            languages: root.caption-languages;
 
             closed => { root.captions-closed(); }
             voice-toggled(on) => { root.captions-voice-toggled(on); }
             source-changed(index) => { root.captions-source-changed(index); }
             text-edited(text) => { root.captions-text-edited(text); }
             model-changed(index) => { root.captions-model-changed(index); }
+            language-changed(index) => { root.captions-language-changed(index); }
+            translate-to-changed(index) => { root.captions-translate-to-changed(index); }
             placement-changed(index) => { root.captions-placement-changed(index); }
             size-changed(index) => { root.captions-size-changed(index); }
             begin => { root.captions-begin(); }
@@ -755,6 +765,7 @@ export component App inherits Window {
             closed => { root.speech-closed(); }
             text-edited(text) => { root.speech-text-edited(text); }
             voice-changed(index) => { root.speech-voice-changed(index); }
+            voice-language-changed(index) => { root.speech-voice-language-changed(index); }
             model-changed(index) => { root.speech-model-changed(index); }
             speed-changed(value) => { root.speech-speed-changed(value); }
             quality-changed(index) => { root.speech-quality-changed(index); }

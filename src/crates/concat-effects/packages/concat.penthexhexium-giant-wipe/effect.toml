@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.penthexhexium-giant-wipe"
+name = "Penthexhexium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 661
+description = "A penthexhexium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

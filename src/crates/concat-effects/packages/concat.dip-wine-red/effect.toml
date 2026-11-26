@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-wine-red"
+name = "Dip to Wine Red"
+kind = "transition"
+category = "Basic"
+order = 49
+description = "The cut dips through wine red, like a deep flash of red."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

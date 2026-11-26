@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.bibinseptium-dwarf-glitch"
+name = "Bibinseptium Dwarf Glitch"
+kind = "transition"
+category = "Glitch"
+order = 309
+description = "A bibinseptium dwarf shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

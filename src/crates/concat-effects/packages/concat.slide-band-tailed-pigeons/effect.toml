@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-band-tailed-pigeons"
+name = "Slide Band-tailed Pigeons"
+kind = "transition"
+category = "Slide"
+order = 529
+description = "The new shot slides in band-tailed pigeons by band-tailed pigeons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

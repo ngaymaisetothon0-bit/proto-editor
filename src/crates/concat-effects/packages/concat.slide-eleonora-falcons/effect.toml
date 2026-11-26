@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-eleonora-falcons"
+name = "Slide Eleonora Falcons"
+kind = "transition"
+category = "Slide"
+order = 452
+description = "The new shot slides in eleonora falcons by eleonora falcons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

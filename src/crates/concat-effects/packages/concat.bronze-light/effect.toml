@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.bronze-light"
+name = "Bronze Light"
+kind = "filter"
+category = "Light"
+order = 97
+intensity = "tone"
+description = "Bronze light at dusk: warm, soft, gold — the last light of the day."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "dusk"
+label = "Dusk"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.rise-swing-slide-in"
+name = "Rise Swing Slide In"
+kind = "effect"
+category = "Motion"
+order = 1153
+description = "The clip rises, swings and slides in, rocking as it glides into place and floats up over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

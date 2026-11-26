@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-malachite-kingfishers"
+name = "Slide Malachite Kingfishers"
+kind = "transition"
+category = "Slide"
+order = 610
+description = "The new shot slides in malachite kingfishers by malachite kingfishers, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

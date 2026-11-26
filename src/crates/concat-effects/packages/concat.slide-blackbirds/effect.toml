@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-blackbirds"
+name = "Slide Blackbirds"
+kind = "transition"
+category = "Slide"
+order = 121
+description = "The new shot slides in blackbird by blackbird, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

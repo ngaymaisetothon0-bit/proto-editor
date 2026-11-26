@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.stretch-spin-out"
+name = "Stretch Spin Out"
+kind = "effect"
+category = "Motion"
+order = 299
+description = "The clip stretches and spins out, pulling tall as it turns once over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

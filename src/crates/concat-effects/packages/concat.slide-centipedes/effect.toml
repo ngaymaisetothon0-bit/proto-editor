@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-centipedes"
+name = "Slide Centipedes"
+kind = "transition"
+category = "Slide"
+order = 96
+description = "The new shot slides in centipede by centipede, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

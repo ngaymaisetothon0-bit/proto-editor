@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-harmattan"
+name = "Zoom Harmattan"
+kind = "transition"
+category = "Zoom"
+order = 100
+description = "The camera zooms and harmattans into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

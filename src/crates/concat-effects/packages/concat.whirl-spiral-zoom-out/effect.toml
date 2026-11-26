@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-spiral-zoom-out"
+name = "Whirl Spiral Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1862
+description = "The clip whirls, spirals and zooms out, spinning two full turns as it winds twice more and shrinks over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-common-pochard-ducks"
+name = "Slide Common Pochard Ducks"
+kind = "transition"
+category = "Slide"
+order = 439
+description = "The new shot slides in common pochard ducks by common pochard ducks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

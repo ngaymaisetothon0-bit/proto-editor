@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-cranberry"
+name = "Dip to Cranberry"
+kind = "transition"
+category = "Basic"
+order = 66
+description = "The cut dips through cranberry, like a soft flash of red."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

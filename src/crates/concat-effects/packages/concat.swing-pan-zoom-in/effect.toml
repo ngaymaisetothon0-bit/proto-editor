@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-pan-zoom-in"
+name = "Swing Pan Zoom In"
+kind = "effect"
+category = "Motion"
+order = 1803
+description = "The clip swings, pans and zooms in, rocking as it sweeps across and grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

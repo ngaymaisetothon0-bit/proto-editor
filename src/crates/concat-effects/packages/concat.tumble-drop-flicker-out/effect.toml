@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.tumble-drop-flicker-out"
+name = "Tumble Drop Flicker Out"
+kind = "effect"
+category = "Motion"
+order = 1975
+description = "The clip tumbles, drops and flickers out, turning end over end as its light breaks and it falls away over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

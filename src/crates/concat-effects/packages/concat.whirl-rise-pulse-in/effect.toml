@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-rise-pulse-in"
+name = "Whirl Rise Pulse In"
+kind = "effect"
+category = "Motion"
+order = 2321
+description = "The clip whirls, rises and pulses in, spinning two full turns as it beats and floats up into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

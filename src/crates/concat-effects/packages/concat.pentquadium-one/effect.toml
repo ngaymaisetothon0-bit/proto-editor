@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.pentquadium-one"
+name = "Pentquadium One"
+kind = "filter"
+category = "Portrait"
+order = 311
+intensity = "tone"
+description = "Pentquadium One on a face: warm, soft, dear — a look you hold close."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "warm"
+label = "Warm"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

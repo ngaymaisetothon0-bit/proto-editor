@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-peregrine-falcons"
+name = "Slide Peregrine Falcons"
+kind = "transition"
+category = "Slide"
+order = 443
+description = "The new shot slides in peregrine falcons by peregrine falcons, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

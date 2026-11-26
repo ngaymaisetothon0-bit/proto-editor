@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-golden-eagles"
+name = "Slide Golden Eagles"
+kind = "transition"
+category = "Slide"
+order = 453
+description = "The new shot slides in golden eagles by golden eagles, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-winged-crossbill"
+name = "Slide White-winged Crossbill"
+kind = "transition"
+category = "Slide"
+order = 618
+description = "The new shot slides in white-winged crossbill by white-winged crossbill, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

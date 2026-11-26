@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-great-egrets"
+name = "Slide Great Egrets"
+kind = "transition"
+category = "Slide"
+order = 383
+description = "The new shot slides in great egrets by great egrets, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

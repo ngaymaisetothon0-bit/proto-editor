@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-saddle-billed-storks"
+name = "Slide Saddle-billed Storks"
+kind = "transition"
+category = "Slide"
+order = 361
+description = "The new shot slides in saddle-billed storks by saddle-billed storks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

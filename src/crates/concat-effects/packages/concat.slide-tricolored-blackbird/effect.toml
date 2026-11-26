@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-tricolored-blackbird"
+name = "Slide Tricolored Blackbird"
+kind = "transition"
+category = "Slide"
+order = 717
+description = "The new shot slides in tricolored blackbird by tricolored blackbird, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,20 @@
+# Colours in the working space: linear light, 1.0 the white of an SDR
+# picture. Pinned by running the display-space pipeline over the
+# shader maths, so the look is what it was.
+
+[[probe]]
+name = "default"
+input = [0.3, 0.2, 0.12, 1]
+expect = [0.44189453, 0.18273926, 0.057434082, 1.0]
+
+[[probe]]
+name = "minimum"
+at = "min"
+input = [0.45, 0.4, 0.35, 1]
+expect = [0.49243164, 0.39379883, 0.30200195, 1.0]
+
+[[probe]]
+name = "maximum"
+at = "max"
+input = [0.08, 0.07, 0.06, 1]
+expect = [0.101623535, 0.066345215, 0.05154419, 1.0]

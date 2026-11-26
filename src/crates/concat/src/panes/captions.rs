@@ -26,7 +26,7 @@ use concat_project::commands::ClipPatch;
 use concat_project::model::{AppliedFilter, ClipKind, KeyEase, KeyProperty, TextStyle};
 use concat_project::srt;
 use concat_speech::JobStage;
-use concat_speech::cues::words_to_cues;
+use concat_speech::cues::{correct_segments, is_cjk, words_to_cues};
 use concat_speech::transcribe::{Segment, Word};
 
 use crate::format::{colour_of, hex_of, parse_colour};
@@ -89,6 +89,10 @@ pub enum CaptionsMsg {
     SourceChanged(i32),
     TextEdited(String),
     ModelChanged(i32),
+    /// The language the transcriber hears: 0 Auto, 1 English, 2 Chinese, 3 Vietnamese.
+    LanguageChanged(i32),
+    /// The language the subtitles are translated to: 0 the video's own, 1 Vietnamese.
+    TranslateToChanged(i32),
     PlacementChanged(i32),
     SizeChanged(i32),
     ModeChanged(i32),
@@ -170,6 +174,11 @@ pub struct CaptionsPane {
     pub text: String,
     /// Row in the installed transcriber list.
     pub model: usize,
+    /// The language the transcriber hears: 0 Auto, 1 English, 2 Chinese, 3 Vietnamese.
+    /// Auto lets whisper detect it, as it always has.
+    pub language: usize,
+    /// The language the subtitles are translated to: 0 the video's own, 1 Vietnamese.
+    pub translate_to: usize,
     /// 0 bottom, 1 centre, 2 top.
     pub placement: usize,
     /// 0 small, 1 medium, 2 large.
@@ -255,6 +264,12 @@ impl CaptionsPane {
             }
             CaptionsMsg::TextEdited(text) => self.text = text,
             CaptionsMsg::ModelChanged(index) => self.model = index.max(0) as usize,
+            CaptionsMsg::LanguageChanged(index) => {
+                self.language = (index.max(0) as usize).min(3);
+            }
+            CaptionsMsg::TranslateToChanged(index) => {
+                self.translate_to = (index.max(0) as usize).min(1);
+            }
             CaptionsMsg::PlacementChanged(index) => {
                 self.placement = (index.max(0) as usize).min(2);
             }
@@ -320,13 +335,18 @@ impl CaptionsPane {
                 self.open = false;
             }
             CaptionsMsg::Progress(stage) => self.pace.report(stage),
-            CaptionsMsg::Finished(result) => {
+            CaptionsMsg::Finished(mut result) => {
                 self.running = false;
                 let subject = self.subject.take();
                 if let (Ok(_), Some(subject)) = (&result, &subject) {
                     self.timings
                         .keep(&subject.model, self.pace.learned(subject.windows));
                 }
+                // The segments arrive corrected and, when the sheet
+                // asked for it, translated: both happen on the worker
+                // in `run_sound`, before `Finished` is sent. Both
+                // modes see the finished data - the cue mode reads
+                // the words, the transcript mode reads the text.
                 match result {
                     Ok(segments) if self.mode == 1 => {
                         let Some(subject) = subject else {
@@ -572,6 +592,7 @@ impl CaptionsPane {
             clip,
             chosen_with: studio.sole_selection(),
             model,
+            language: self.language,
             placement: 0,
             size: 1,
             timings: std::mem::take(&mut self.timings),
@@ -626,6 +647,28 @@ impl CaptionsPane {
         studio.notify(&tf("captions.addedCaptions", &[&count]), false);
     }
 
+    /// The language the run hears, as whisper's two-letter code: `None`
+    /// lets whisper detect it, as it always has.
+    fn language_code(&self) -> Option<String> {
+        match self.language {
+            1 => Some("en".to_owned()),
+            2 => Some("zh".to_owned()),
+            3 => Some("vi".to_owned()),
+            _ => None,
+        }
+    }
+
+    /// The language the subtitles are translated to, as a two-letter
+    /// code: `None` is the video's own (no translation), `Some("vi")`
+    /// is Vietnamese. v1 has only Vietnamese; more targets are a new
+    /// model and a dropdown row.
+    fn translate_target(&self) -> Option<String> {
+        match self.translate_to {
+            1 => Some("vi".to_owned()),
+            _ => None,
+        }
+    }
+
     /// The sheet's clip through the transcriber on a worker, reporting into
     /// the sheet as it goes.
     fn run_sound(&mut self, studio: &mut Studio) {
@@ -665,9 +708,12 @@ impl CaptionsPane {
             source_start: clip.source_start,
             window: clip.duration * clip.speed,
             model_id: model.clone(),
+            language: self.language_code(),
         };
         let dirs = studio.host.dirs.clone();
         let transcriber = Arc::clone(&studio.host.transcriber);
+        let translator = Arc::clone(&studio.host.translator);
+        let translate_to = self.translate_target();
         // The run as the bar lays it out: the sound read in at a few
         // hundred times its length, the model loaded unless it still is,
         // and whisper a window at a time - at the pace the last run on
@@ -705,11 +751,26 @@ impl CaptionsPane {
         let epoch = crate::host::project_epoch();
         spawn_in_project(
             move || {
-                transcriber.transcribe(&dirs, &request, move |stage| {
+                let mut result = transcriber.transcribe(&dirs, &request, move |stage| {
                     on_ui_in_project(epoch, move |studio, _, _| {
                         studio.handle(Msg::Captions(CaptionsMsg::Progress(stage)));
                     });
-                })
+                });
+                // The proper nouns, corrected before the cues are cut,
+                // and the translation, when the sheet asks for it:
+                // both on the worker, so the sheet never waits on the
+                // interface thread for a translation to finish.
+                if let Ok(segments) = &mut result {
+                    correct_segments(segments);
+                    if let Some(target) = translate_to.as_deref() {
+                        if let Err(error) = concat_speech::translate::translate_segments(
+                            &translator, &dirs, segments, target,
+                        ) {
+                            return Err(error);
+                        }
+                    }
+                }
+                result
             },
             |studio, _, _, result| studio.handle(Msg::Captions(CaptionsMsg::Finished(result))),
         );
@@ -737,6 +798,8 @@ impl CaptionsPane {
             source,
             text: self.text.as_str().into(),
             model: self.model as i32,
+            language: self.language as i32,
+            translate_to: self.translate_to as i32,
             placement: self.placement as i32,
             size: self.size as i32,
             running: self.running,
@@ -1184,6 +1247,11 @@ fn cues_of_segments(segments: &[Segment]) -> Vec<TranscriptLine> {
 /// restore the clip's own constants at the end, so after the entrance the
 /// cue sits still. `duration` is the clip's timeline length; a cue shorter
 /// than the entrance fills it.
+/// Most words a karaoke highlight can follow: ten, so a Chinese cue of
+/// ten characters gets a boundary each - the package's `words` cap, and
+/// the twin `karaoke_filter_json` in the MCP server keeps the same number.
+const MAX_KARAOKE_WORDS: usize = 10;
+
 /// The karaoke highlight for one cue clip, from the cue's own words:
 /// the boundaries are where each next word starts, as fractions of the
 /// cue, and the colour is the sheet's highlight colour. `None` when the
@@ -1194,30 +1262,42 @@ fn karaoke_filter(words: &[Word], start: f64, end: f64, highlight: &str) -> Opti
     if words.is_empty() || span <= 0.0 {
         return None;
     }
-    let words = &words[..words.len().min(3)];
+    let words = &words[..words.len().min(MAX_KARAOKE_WORDS)];
     let n = words.len() as f64;
-    let boundary = |i: usize| {
-        words
-            .get(i)
+    // One boundary per word after the first, in order: each is where the
+    // next word starts, as a fraction of the cue, never before the one
+    // before it. A cue holds ten words at most, so there are nine
+    // boundaries; the tenth word runs to the cue's end.
+    let mut boundaries = [1.0; MAX_KARAOKE_WORDS - 1];
+    let mut prev = 0.0;
+    for (i, boundary) in boundaries.iter_mut().enumerate() {
+        let at = words
+            .get(i + 1)
             .map(|w| ((w.start - start) / span).clamp(0.0, 1.0))
             .unwrap_or(1.0)
-    };
-    let boundary1 = boundary(1);
-    let boundary2 = boundary(2).max(boundary1);
+            .max(prev);
+        *boundary = at;
+        prev = at;
+    }
     let colour = parse_colour(highlight).unwrap_or_else(|| colour_of(DEFAULT_HIGHLIGHT));
     let mut params = BTreeMap::new();
     params.insert("words".to_owned(), n);
-    params.insert("boundary1".to_owned(), boundary1);
-    params.insert("boundary2".to_owned(), boundary2);
+    for (i, boundary) in boundaries.iter().enumerate() {
+        params.insert(format!("boundary{}", i + 1), *boundary);
+    }
     params.insert("highlight_r".to_owned(), colour.red() as f64 / 255.0);
     params.insert("highlight_g".to_owned(), colour.green() as f64 / 255.0);
     params.insert("highlight_b".to_owned(), colour.blue() as f64 / 255.0);
     // The important word stays highlighted for the whole cue while the
     // spoken word moves: the longest word, first on a tie - content
     // words run longer than fillers in practice. A one-word cue has
-    // nothing to emphasise beyond the spoken word itself.
+    // nothing to emphasise beyond the spoken word itself. A Chinese cue
+    // has no important word at all: every one of its words holds an
+    // ideograph and is a single character, so "longest" is a tie among
+    // all of them and the first character staying lit would mean nothing
+    // - the highlight simply moves character by character.
     let mut important = -1.0;
-    if words.len() >= 2 {
+    if words.len() >= 2 && !words.iter().all(|w| w.text.chars().any(is_cjk)) {
         let mut longest = 0usize;
         for (i, word) in words.iter().enumerate() {
             let len = word.text.chars().count();
@@ -1559,7 +1639,7 @@ mod tests {
         .expect("three words get a filter");
         assert_eq!(filter.id, super::KARAOKE_EFFECT);
         assert!(filter.enabled);
-        assert_eq!(filter.params.len(), 7);
+        assert_eq!(filter.params.len(), 14);
         let p = &filter.params;
         assert!((p["words"] - 3.0).abs() < 1e-9);
         assert!((p["boundary1"] - 1.0 / 3.0).abs() < 1e-9);
@@ -1650,6 +1730,39 @@ mod tests {
         let one = karaoke_filter(&[word_with_text(0.0, 0.5, "hello")], 0.0, 0.5, "#ffd60a")
             .expect("one word");
         assert_eq!(one.params["important"], -1.0);
+    }
+
+    #[test]
+    fn karaoke_filter_follows_up_to_ten_words() {
+        let words: Vec<Word> = (0..5)
+            .map(|i| word_with_text(i as f64 * 0.2, (i + 1) as f64 * 0.2, &format!("w{i}")))
+            .collect();
+        let filter = karaoke_filter(&words, 0.0, 1.0, "#ffd60a").expect("five words");
+        let p = &filter.params;
+        assert_eq!(p["words"], 5.0);
+        assert!((p["boundary1"] - 0.2).abs() < 1e-9);
+        assert!((p["boundary2"] - 0.4).abs() < 1e-9);
+        assert!((p["boundary3"] - 0.6).abs() < 1e-9);
+        assert!((p["boundary4"] - 0.8).abs() < 1e-9);
+        assert_eq!(p["boundary5"], 1.0);
+        assert_eq!(p["boundary9"], 1.0);
+    }
+
+    #[test]
+    fn karaoke_filter_marks_no_word_important_in_a_chinese_cue() {
+        let filter = karaoke_filter(
+            &[
+                word_with_text(0.0, 0.15, "你"),
+                word_with_text(0.15, 0.3, "好"),
+                word_with_text(0.3, 0.45, "世"),
+            ],
+            0.0,
+            0.45,
+            "#ffd60a",
+        )
+        .expect("three characters");
+        assert_eq!(filter.params["words"], 3.0);
+        assert_eq!(filter.params["important"], -1.0);
     }
 
     #[test]

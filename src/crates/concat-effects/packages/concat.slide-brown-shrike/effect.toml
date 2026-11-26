@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-brown-shrike"
+name = "Slide Brown Shrike"
+kind = "transition"
+category = "Slide"
+order = 658
+description = "The new shot slides in brown shrike by brown shrike, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

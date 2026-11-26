@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-butterflies"
+name = "Slide Butterflies"
+kind = "transition"
+category = "Slide"
+order = 77
+description = "The new shot slides in butterfly by butterfly, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

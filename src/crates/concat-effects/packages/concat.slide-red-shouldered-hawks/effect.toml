@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-red-shouldered-hawks"
+name = "Slide Red-shouldered Hawks"
+kind = "transition"
+category = "Slide"
+order = 469
+description = "The new shot slides in red-shouldered hawks by red-shouldered hawks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

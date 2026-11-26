@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-grey-headed-kingfishers"
+name = "Slide Grey-headed Kingfishers"
+kind = "transition"
+category = "Slide"
+order = 612
+description = "The new shot slides in grey-headed kingfishers by grey-headed kingfishers, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

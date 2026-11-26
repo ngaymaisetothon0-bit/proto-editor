@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-meteor-flare-burst-ring-core-halo"
+name = "Dip to Meteor Flare Burst Ring Core Halo"
+kind = "transition"
+category = "Basic"
+order = 628
+description = "The cut dips through the meteor flare burst ring core halo, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-drop-bounce-in"
+name = "Swing Drop Bounce In"
+kind = "effect"
+category = "Motion"
+order = 1929
+description = "The clip swings, drops and bounces in, rocking as its hops settle and it falls into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -25,7 +25,8 @@ use concat_project::commands::ClipPatch;
 use concat_project::model::{AppliedFilter, ClipKind, MediaItem, MediaOrigin};
 use concat_speech::JobStage;
 use concat_speech::tts::{
-    Family, VoiceInfo, family_of, vieneu_voice_detail, voice_family,
+    Family, KOKORO_DEFAULT, KOKORO_DEFAULT_ZH, VoiceInfo, family_of,
+    vieneu_voice_detail, voice_family,
 };
 use slint::SharedString;
 
@@ -106,6 +107,46 @@ fn reading_pace() -> f32 {
     0.55
 }
 
+/// Which language's voices the sheet's list shows: every voice, or only
+/// the English ones, or only the Chinese ones. Only Kokoro reads in two
+/// languages; for VieNeu the filter is always all, and the chips never
+/// show.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum VoiceLanguage {
+    /// Every voice the model reads with.
+    #[default]
+    All,
+    /// Only the American and British voices.
+    English,
+    /// Only the Chinese voices.
+    Chinese,
+}
+
+impl VoiceLanguage {
+    /// Whether a Kokoro voice's name reads in this language: the accent
+    /// its prefix encodes. Anything that is not a Kokoro name is never
+    /// filtered - the filter only runs on Kokoro's list.
+    fn matches(self, name: &str) -> bool {
+        let language = name.split_once('_').map(|(prefix, _)| prefix);
+        match self {
+            VoiceLanguage::All => true,
+            VoiceLanguage::English => {
+                matches!(language, Some("af" | "am" | "bf" | "bm"))
+            }
+            VoiceLanguage::Chinese => matches!(language, Some("zf" | "zm")),
+        }
+    }
+
+    /// The row the sheet's filter control shows: 0 all, 1 English, 2 Chinese.
+    fn row(self) -> i32 {
+        match self {
+            VoiceLanguage::All => 0,
+            VoiceLanguage::English => 1,
+            VoiceLanguage::Chinese => 2,
+        }
+    }
+}
+
 /// Everything that can happen to the speech sheet.
 #[derive(Clone, Debug)]
 pub enum SpeechMsg {
@@ -128,6 +169,8 @@ pub enum SpeechMsg {
     Close,
     TextEdited(String),
     VoiceChanged(i32),
+    /// Which language's voices the list shows: 0 all, 1 English, 2 Chinese.
+    VoiceLanguageChanged(i32),
     ModelChanged(i32),
     /// The rate, `0.5..=2`.
     SpeedChanged(f32),
@@ -173,6 +216,9 @@ pub struct SpeechPane {
     /// The family of the chosen model, which is which voices are offered
     /// and which of the dials below are read.
     pub family: Family,
+    /// Which language's voices the list shows; see [`VoiceLanguage`].
+    /// Only Kokoro has two languages, so only its list is ever filtered.
+    pub voice_language: VoiceLanguage,
     /// The rate, `0.5..=2`; kept for the sheet's slider, which VieNeu
     /// never shows - it reads at its own pace.
     pub speed: f32,
@@ -333,6 +379,17 @@ impl SpeechPane {
                     self.use_sample = true;
                 }
             }
+            SpeechMsg::VoiceLanguageChanged(index) => {
+                // Keep the voice chosen before the filter, when it is still
+                // offered; else the family's default, or the first row.
+                let chosen = self.offered().get(self.voice).map(|voice| voice.id);
+                self.voice_language = match index {
+                    1 => VoiceLanguage::English,
+                    2 => VoiceLanguage::Chinese,
+                    _ => VoiceLanguage::All,
+                };
+                self.voice = self.voice_row(chosen);
+            }
             SpeechMsg::ModelChanged(index) => {
                 self.model = index.max(0) as usize;
                 // Another model may read with other voices: the list is
@@ -342,6 +399,9 @@ impl SpeechPane {
                     .get(self.model)
                     .map(|model| family_of(&model.id))
                     .unwrap_or(Family::VieNeu);
+                // A new model reads with other voices: the language filter
+                // is the old list's, so it starts over at all.
+                self.voice_language = VoiceLanguage::All;
                 self.voice = self.voice_row(chosen);
                 if self.sample_voice().is_none() {
                     self.saved_voice = None;
@@ -662,13 +722,18 @@ impl SpeechPane {
         self.reference_start.clamp(0.0, (duration - 1.0).max(0.0))
     }
 
-    /// The voices the chosen model reads with, in table order.
+    /// The voices the chosen model reads with, in table order - and, for
+    /// Kokoro, only the language the filter asks for.
     pub fn offered(&self) -> Vec<&VoiceInfo> {
         // The family's clone id is not a voice to pick from a list: it is
         // what a sample is sent under, and the sample switch offers it.
         self.speakers
             .iter()
             .filter(|speaker| speaker.family == self.family)
+            .filter(|speaker| {
+                speaker.family != Family::Kokoro
+                    || self.voice_language.matches(&speaker.name)
+            })
             .collect()
     }
 
@@ -676,7 +741,15 @@ impl SpeechPane {
     /// default, or the first.
     fn voice_row(&self, wanted: Option<i32>) -> usize {
         let offered = self.offered();
-        let default = DEFAULT_VIENEU_VOICE;
+        // Kokoro's default follows the language filter: Heart in
+        // English, Xiaobei in Chinese (Tài's choice, 2026-11-24).
+        let default = match self.family {
+            Family::Kokoro => match self.voice_language {
+                VoiceLanguage::Chinese => KOKORO_DEFAULT_ZH,
+                _ => KOKORO_DEFAULT,
+            },
+            Family::VieNeu => DEFAULT_VIENEU_VOICE,
+        };
         wanted
             .and_then(|id| offered.iter().position(|voice| voice.id == id))
             .or_else(|| offered.iter().position(|voice| voice.id == default))
@@ -773,7 +846,10 @@ impl SpeechPane {
     pub fn model_detail_rows(&self, studio: &Studio) -> Vec<SharedString> {
         installed(&studio.settings.voices)
             .iter()
-            .map(|_| t("speech.vieneuVoicesBuiltIn"))
+            .map(|model| match family_of(&model.id) {
+                Family::Kokoro => t("speech.speakersBuiltIntoModel"),
+                Family::VieNeu => t("speech.vieneuVoicesBuiltIn"),
+            })
             .map(SharedString::from)
             .collect()
     }
@@ -841,8 +917,12 @@ impl SpeechPane {
                 .into(),
             saving: self.saving,
             model: self.model as i32,
-            // VieNeu, the only family left: the sheet's row 4.
-            family: 4,
+            // The sheet's row for the family: 0 Kokoro, 4 VieNeu.
+            family: match self.family {
+                Family::Kokoro => 0,
+                Family::VieNeu => 4,
+            },
+            voice_language: self.voice_language.row(),
             speed: self.speed,
             quality: self.quality as i32,
             pauses: self.pauses,
@@ -1023,10 +1103,38 @@ pub fn voice_names(name: &str) -> (String, String) {
 /// A VieNeu voice as a person would say it: the name is the voice, and
 /// the table says what it is.
 fn voice_label(name: &str) -> (String, String) {
+    // A VieNeu voice: the name is the voice, and the table says what it is.
     if let Some(detail) = vieneu_voice_detail(name) {
         return (name.to_owned(), detail.to_owned());
     }
-    (name.to_owned(), String::new())
+    // A Kokoro voice: "af_heart" as a person would say it - the name, and
+    // the accent and gender its prefix encodes. Anything else is said
+    // as-is: only a Kokoro prefix is decoded.
+    let Some((prefix, rest)) = name.split_once('_') else {
+        return (name.to_owned(), String::new());
+    };
+    let accent = match prefix {
+        "af" | "am" => t("speech.american"),
+        "bf" | "bm" => t("speech.british"),
+        "zf" | "zm" => t("speech.chinese"),
+        _ => return (name.to_owned(), String::new()),
+    };
+    let gender = match prefix.chars().nth(1) {
+        Some('f') => t("speech.female"),
+        Some('m') => t("speech.male"),
+        _ => return (name.to_owned(), String::new()),
+    };
+    let mut chars = rest.chars();
+    let title = match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    };
+    let detail = [accent, gender]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    (title, detail)
 }
 
 /// The letter a voice's avatar shows: the first of its first name.
@@ -1100,6 +1208,12 @@ mod tests {
         assert!(detail.contains("Nam"));
         assert!(detail.contains("Bắc"));
         assert_eq!(voice_label("Thiện Minh").1, "Nam · Bắc · kể chuyện");
+        let (title, detail) = voice_label("af_heart");
+        assert_eq!(title, "Heart");
+        assert!(detail.contains("American"));
+        assert!(detail.contains("female"));
+        assert_eq!(voice_label("zm_yunxi").0, "Yunxi");
+        assert!(voice_label("zf_xiaobei").1.contains("Chinese"));
         assert_eq!(voice_label("unknown").0, "unknown");
         assert_eq!(voice_label("unknown").1, "");
     }

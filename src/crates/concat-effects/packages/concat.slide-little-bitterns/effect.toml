@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-little-bitterns"
+name = "Slide Little Bitterns"
+kind = "transition"
+category = "Slide"
+order = 410
+description = "The new shot slides in little bitterns by little bitterns, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-rhodide-dissolve"
+name = "Zirconium Rhodide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 251
+description = "Zirconium rhodide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.sink-elastic-zoom-out"
+name = "Sink Elastic Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 1252
+description = "The clip sinks, springs and zooms out, overshooting as it shrinks and settles off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

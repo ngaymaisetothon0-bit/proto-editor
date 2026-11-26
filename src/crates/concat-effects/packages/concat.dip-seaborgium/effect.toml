@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-seaborgium"
+name = "Dip to Seaborgium"
+kind = "transition"
+category = "Basic"
+order = 141
+description = "The cut dips through seaborgium, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

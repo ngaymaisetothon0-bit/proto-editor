@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-pacific-wrens"
+name = "Slide Pacific Wrens"
+kind = "transition"
+category = "Slide"
+order = 602
+description = "The new shot slides in pacific wrens by pacific wrens, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-berkelium"
+name = "Dip to Berkelium"
+kind = "transition"
+category = "Basic"
+order = 132
+description = "The cut dips through berkelium, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

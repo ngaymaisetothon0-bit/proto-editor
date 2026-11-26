@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-unbihexium-dwarf"
+name = "Zoom Unbihexium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 272
+description = "The camera zooms and unbihexium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

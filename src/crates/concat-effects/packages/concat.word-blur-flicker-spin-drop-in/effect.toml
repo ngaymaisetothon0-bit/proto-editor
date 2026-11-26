@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.word-blur-flicker-spin-drop-in"
+name = "Word Blur Flicker Spin Drop In"
+kind = "effect"
+category = "Motion"
+order = 1135
+description = "Each word flickers into place, blinking on and off as it turns a quarter turn and drops in from above, sharpening out of a soft blur, one after another."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 3.0
+default = 1.0
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

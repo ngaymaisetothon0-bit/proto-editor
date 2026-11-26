@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-shrikes"
+name = "Slide Shrikes"
+kind = "transition"
+category = "Slide"
+order = 184
+description = "The new shot slides in shrike by shrike, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

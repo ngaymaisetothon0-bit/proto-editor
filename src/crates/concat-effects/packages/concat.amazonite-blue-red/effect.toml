@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.amazonite-blue-red"
+name = "Amazonite Blue Red"
+kind = "filter"
+category = "Color"
+order = 173
+intensity = "tone"
+description = "Amazonite blue red: vivid, rich and precious, a gem colour."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "gem"
+label = "Gem"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

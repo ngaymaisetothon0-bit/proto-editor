@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-glaucous-gulls"
+name = "Slide Glaucous Gulls"
+kind = "transition"
+category = "Slide"
+order = 428
+description = "The new shot slides in glaucous gulls by glaucous gulls, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

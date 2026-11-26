@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.tephroite-dissolve"
+name = "Tephroite Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 188
+description = "Tephroite flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

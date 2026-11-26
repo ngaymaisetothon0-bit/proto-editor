@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-triquinhexiumide-dwarf"
+name = "Zoom Triquinhexiumide Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 592
+description = "The camera zooms and triquinhexiumide dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

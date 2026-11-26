@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-chestnut-tailed-starling"
+name = "Slide Chestnut-tailed Starling"
+kind = "transition"
+category = "Slide"
+order = 712
+description = "The new shot slides in chestnut-tailed starling by chestnut-tailed starling, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

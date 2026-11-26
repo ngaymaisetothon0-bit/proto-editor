@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-storms-storks"
+name = "Slide Storm's Storks"
+kind = "transition"
+category = "Slide"
+order = 362
+description = "The new shot slides in storm's storks by storm's storks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

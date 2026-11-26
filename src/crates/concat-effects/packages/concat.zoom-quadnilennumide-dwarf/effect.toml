@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-quadnilennumide-dwarf"
+name = "Zoom Quadnilennumide Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 686
+description = "The camera zooms and quadnilennumide dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

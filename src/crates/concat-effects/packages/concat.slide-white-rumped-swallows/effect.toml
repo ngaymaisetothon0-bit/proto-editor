@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-rumped-swallows"
+name = "Slide White-rumped Swallows"
+kind = "transition"
+category = "Slide"
+order = 552
+description = "The new shot slides in white-rumped swallows by white-rumped swallows, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

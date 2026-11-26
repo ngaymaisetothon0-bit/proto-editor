@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.quadbihexium-giant-wipe"
+name = "Quadbihexium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 507
+description = "A quadbihexium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-bicknells-thrushes"
+name = "Slide Bicknell's Thrushes"
+kind = "transition"
+category = "Slide"
+order = 590
+description = "The new shot slides in bicknell's thrushes by bicknell's thrushes, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

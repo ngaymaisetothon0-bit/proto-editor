@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-annas-hummingbirds"
+name = "Slide Annas Hummingbirds"
+kind = "transition"
+category = "Slide"
+order = 514
+description = "The new shot slides in annas hummingbirds by annas hummingbirds, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

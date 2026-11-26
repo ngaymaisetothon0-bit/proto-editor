@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-emerald"
+name = "Dip to Emerald"
+kind = "transition"
+category = "Basic"
+order = 76
+description = "The cut dips through emerald, like a soft flash of green."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

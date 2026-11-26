@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-ruby"
+name = "Dip to Ruby"
+kind = "transition"
+category = "Basic"
+order = 43
+description = "The cut dips through ruby, like a deep flash of red."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

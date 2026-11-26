@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.rise-spin-slide-in"
+name = "Rise Spin Slide In"
+kind = "effect"
+category = "Motion"
+order = 753
+description = "The clip rises, spins and slides in, turning once as it glides from the left and floats up into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

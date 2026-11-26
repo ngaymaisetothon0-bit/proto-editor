@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-northern-rough-winged-swallows"
+name = "Slide Northern Rough-winged Swallows"
+kind = "transition"
+category = "Slide"
+order = 549
+description = "The new shot slides in northern rough-winged swallows by northern rough-winged swallows, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

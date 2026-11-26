@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-swainsons-hawks"
+name = "Slide Swainsons Hawks"
+kind = "transition"
+category = "Slide"
+order = 468
+description = "The new shot slides in swainsons hawks by swainsons hawks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

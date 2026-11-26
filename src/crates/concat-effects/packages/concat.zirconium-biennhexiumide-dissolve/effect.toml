@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-biennhexiumide-dissolve"
+name = "Zirconium Biennhexiumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 467
+description = "Zirconium biennhexiumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

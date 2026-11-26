@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-pheasants"
+name = "Slide Pheasants"
+kind = "transition"
+category = "Slide"
+order = 249
+description = "The new shot slides in pheasants by pheasants, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.hexseptbium"
+name = "Hexseptbium"
+kind = "filter"
+category = "Black & White"
+order = 767
+intensity = "tone"
+description = "Hexseptbium, light and grey: black and white, sharp and clean, like new metal."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "metal"
+label = "Metal"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

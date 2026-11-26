@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.biennbium"
+name = "Biennbium"
+kind = "filter"
+category = "Black & White"
+order = 387
+intensity = "tone"
+description = "Biennbium, light and grey: black and white, sharp and clean, like new metal."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "metal"
+label = "Metal"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

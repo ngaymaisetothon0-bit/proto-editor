@@ -955,15 +955,33 @@ impl ReaderPool {
             Self::count(&self.counters.source_hits);
             return Ok(frame);
         }
+        // Temporary diagnostic for the 2026-11-20 open freeze: a pull that
+        // spans a long span holds this file's reader lock the whole way and
+        // starves every monitor frame waiting on it. Log any pull over a
+        // second with its target and how many frames it decoded. Remove
+        // once the freeze is found.
+        let pull_decoded = std::sync::atomic::AtomicU64::new(0);
         let remember = |at: i64, frame: Arc<Frame>| {
+            pull_decoded.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let mut key = key.clone();
             key.index = at;
             self.remember_source(key, frame);
         };
-        self.pull(&mut reader, facts, key.index, &remember)?
-            .ok_or_else(|| crate::error::Error::NoFrame {
-                path: path.to_path_buf(),
-            })
+        let pull_started = std::time::Instant::now();
+        let pulled = self.pull(&mut reader, facts, key.index, &remember)?;
+        let pull_took = pull_started.elapsed();
+        if pull_took.as_millis() > 1000 {
+            log::warn!(
+                "PULL_DIAG slow pull: {} target {} took {:?}, decoded {} frames",
+                path.file_name().map(|name| name.to_string_lossy()).unwrap_or_default(),
+                key.index,
+                pull_took,
+                pull_decoded.load(std::sync::atomic::Ordering::Relaxed)
+            );
+        }
+        pulled.ok_or_else(|| crate::error::Error::NoFrame {
+            path: path.to_path_buf(),
+        })
     }
 
     /// Brings `reader` to `target` and returns the frame there, handing

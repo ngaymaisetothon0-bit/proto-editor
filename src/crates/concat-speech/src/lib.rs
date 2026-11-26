@@ -6,8 +6,11 @@
 //! - [`transcribe`] - whisper.cpp, in-process, turns a clip's audio into
 //!   timed caption segments, each with its words timed too.
 //! - [`cues`] - those words cut into short caption cues, for AutoSub.
-//! - [`tts`] - VieNeu-TTS v3 Turbo, through a small Python server on this
-//!   machine, turns typed narration into a WAV in the project folder.
+//! - [`translate`] - a MarianMT model through ONNX Runtime, turning the
+//!   transcribed English into Vietnamese subtitles, on this machine.
+//! - [`tts`] - Kokoro (in-process, through sherpa-onnx) and VieNeu-TTS v3
+//!   Turbo (through a small Python server on this machine), turn typed
+//!   narration into a WAV in the project folder.
 //!
 //! Both download their models on demand into the app's data directory and
 //! never bundle them. Both are one-at-a-time: a [`concat_host::SingleFlight`]
@@ -20,10 +23,21 @@
 
 pub mod cues;
 pub mod transcribe;
+pub mod translate;
 pub mod tts;
 
 pub use transcribe::Transcriber;
+pub use translate::Translator;
 pub use tts::Speech;
+
+/// Whether a model may load for the machine's accelerator rather than
+/// the CPU. CoreML on a Mac only, for now: Windows' is Microsoft's CPU
+/// build, and Linux has no accelerator to ask for. A model that refuses
+/// the accelerator is loaded for the CPU instead (see `tts`), so this is
+/// a preference, not a requirement.
+pub const fn accelerated() -> bool {
+    cfg!(target_os = "macos")
+}
 
 /// How far a transcription or a read has got, as it reports it: the stage
 /// it is in, and in the work itself where it is and where the step under

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-triunpentium-dwarf"
+name = "Zoom Triunpentium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 520
+description = "The camera zooms and triunpentium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

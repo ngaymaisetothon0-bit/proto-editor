@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-sink-shimmer-out"
+name = "Swing Sink Shimmer Out"
+kind = "effect"
+category = "Motion"
+order = 2148
+description = "The clip swings, sinks and shimmers out, its glow growing as it settles away over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

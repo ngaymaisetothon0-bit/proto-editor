@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-rough-legged-hawks"
+name = "Slide Rough-legged Hawks"
+kind = "transition"
+category = "Slide"
+order = 471
+description = "The new shot slides in rough-legged hawks by rough-legged hawks, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

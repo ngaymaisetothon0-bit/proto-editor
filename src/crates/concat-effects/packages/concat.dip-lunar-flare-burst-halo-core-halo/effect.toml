@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-lunar-flare-burst-halo-core-halo"
+name = "Dip to Lunar Flare Burst Halo Core Halo"
+kind = "transition"
+category = "Basic"
+order = 430
+description = "The cut dips through the lunar flare burst halo core halo, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

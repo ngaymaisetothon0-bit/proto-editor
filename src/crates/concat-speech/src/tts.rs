@@ -3,23 +3,26 @@
 
 //! Text-to-speech: text in, a narration WAV in the project folder out.
 //!
-//! One family only: **VieNeu-TTS v3 Turbo**, 25 Vietnamese speakers, read
-//! by a small Python server on this machine (see [`VIENEU_ID`]) rather
-//! than in-process, because the model is not sherpa-onnx and no
-//! in-process engine can load it. The editor starts the server on first
-//! use and reuses it while it answers; the voices are the model's own
-//! presets, addressed by name. The older families - Kokoro, Pocket TTS,
-//! VITS (VIVOS) and Chatterbox - were removed in 2026-11: their engines,
-//! voice tables and model downloads are gone, and only VieNeu remains.
+//! Two families. **Kokoro v1.0** (English and Chinese, 36 speakers) reads
+//! in-process through sherpa-onnx; **VieNeu-TTS v3 Turbo** (25 Vietnamese
+//! speakers) reads by a small Python server on this machine (see
+//! [`VIENEU_ID`]) rather than in-process, because the model is not
+//! sherpa-onnx and no in-process engine can load it. The editor starts
+//! the server on first use and reuses it while it answers; the voices are
+//! the model's own presets, addressed by name. The other older families -
+//! Pocket TTS, VITS (VIVOS) and Chatterbox - were removed in 2026-11 and
+//! stay removed: only Kokoro came back, in 2026-11.
 //!
 //! Two pieces:
 //!
-//! 1. **Models.** The thirteen VieNeu files, downloaded on demand from
-//!    HuggingFace into `<app data>/tts-models/<id>/`, or copied from the
-//!    trial install when it is already on this machine. Streamed to a
-//!    staging folder and renamed - a torn download must never look
-//!    usable. The Python environment the sidecar runs in is created on
-//!    demand the same way.
+//! 1. **Models.** A Kokoro bundle arrives as one tar.bz2 archive (from
+//!    Concat's mirror, or the sherpa-onnx release it was filled from),
+//!    unpacked into a staging folder and renamed - a torn download must
+//!    never look usable. The thirteen VieNeu files are downloaded on
+//!    demand from HuggingFace into `<app data>/tts-models/<id>/`, or
+//!    copied from the trial install when it is already on this machine.
+//!    The Python environment the sidecar runs in is created on demand
+//!    the same way.
 //! 2. **Synthesis.** Each request writes a WAV into the project's
 //!    `audio/` folder (not `cache/` - cache is regenerable, narration the
 //!    user placed on the timeline is not) and returns its path for the
@@ -34,15 +37,20 @@ use std::sync::{Arc, Mutex};
 
 use concat_host::{AppDirs, SingleFlight, projects};
 use serde::{Deserialize, Serialize};
+use sherpa_onnx::{
+    GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig,
+    OfflineTtsModelConfig,
+};
 
 use crate::{DownloadProgress, JobStage};
 
-/// Which network a bundle is, and so which voices it reads with. Only
-/// one family remains: VieNeu. The enum stays because the settings panel
-/// and the speech sheet still ask a model which family it belongs to.
+/// Which network a bundle is, and so which voices it reads with and how
+/// the engine is configured for it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Family {
+    /// Kokoro v1.0: built-in speakers by id, English and Chinese.
+    Kokoro,
     /// VieNeu-TTS v3 Turbo: 25 built-in Vietnamese speakers, read by a
     /// small Python server on this machine (the model is not sherpa-onnx,
     /// so no in-process engine can load it).
@@ -50,11 +58,15 @@ pub enum Family {
     VieNeu,
 }
 
-/// The family a model id belongs to: VieNeu, whichever bundle is asked
-/// about. Any id outside the known table is refused by [`model_dir`]
-/// before the family matters.
-pub fn family_of(_id: &str) -> Family {
-    Family::VieNeu
+/// The family a model id belongs to: Kokoro for a `kokoro-` bundle,
+/// VieNeu for a `vieneu-` one. Any id outside the known table is refused
+/// by [`model_dir`] before the family matters.
+pub fn family_of(id: &str) -> Family {
+    if id.starts_with("kokoro-") {
+        Family::Kokoro
+    } else {
+        Family::VieNeu
+    }
 }
 
 /// One downloadable bundle. Sizes are approximate, for progress bars when
@@ -110,16 +122,37 @@ const VIENEU_FILES: &[VieneuFile] = &[
     VieneuFile { local: "codec", repo: "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX", upstream: "", name: "moss_audio_tokenizer_encode.data", size: 44507136 },
 ];
 
-/// The models the settings panel offers: VieNeu, and nothing else.
-const KNOWN_MODELS: &[KnownModel] = &[KnownModel {
-    id: VIENEU_ID,
-    label: "VieNeu-TTS v3 Turbo (Vietnamese)",
-    blurb: "25 Vietnamese voices, the most natural local read. Runs through a small server on this PC.",
-    approx_bytes: VIENEU_TOTAL_BYTES,
-    // Thirteen files, each checked against its own size in
-    // `download_vieneu`; no single archive, so no hash here.
-    sha256: "",
-}];
+/// The models the settings panel offers, smallest first.
+///
+/// The Kokoro pair are v1.0 multi-language (English + Chinese) from the
+/// official sherpa-onnx conversions; they differ only in quantisation. The
+/// int8 build is the default recommendation - a third of the download for
+/// a difference most ears never find.
+const KNOWN_MODELS: &[KnownModel] = &[
+    KnownModel {
+        id: "kokoro-int8-multi-lang-v1_0",
+        label: "Kokoro (compact)",
+        blurb: "The recommended build: same voices, a third of the download.",
+        approx_bytes: 132_353_410,
+        sha256: "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653",
+    },
+    KnownModel {
+        id: VIENEU_ID,
+        label: "VieNeu-TTS v3 Turbo (Vietnamese)",
+        blurb: "25 Vietnamese voices, the most natural local read. Runs through a small server on this PC.",
+        approx_bytes: VIENEU_TOTAL_BYTES,
+        // Thirteen files, each checked against its own size in
+        // `download_vieneu`; no single archive, so no hash here.
+        sha256: "",
+    },
+    KnownModel {
+        id: "kokoro-multi-lang-v1_0",
+        label: "Kokoro (full precision)",
+        blurb: "Bit-perfect weights for the skeptical; rarely audibly better.",
+        approx_bytes: 349_886_476,
+        sha256: "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4",
+    },
+];
 
 /// The base of the VieNeu voices' ids: the 25 VieNeu speakers live here,
 /// in the order of the model's own preset list, and the server is asked
@@ -156,13 +189,68 @@ pub const VIENEU_VOICES: &[(i32, &str, &str)] = &[
     (4024, "Quốc Tuấn", "Nam · Bắc · tự nhiên"),
 ];
 
+/// The speakers we offer, by Kokoro v1.0 speaker id.
+///
+/// The model bundles 53 voices across nine languages, but its lexicons (and
+/// sherpa's text frontend) only genuinely cover English and Chinese, so only
+/// those are listed. The name encodes accent and gender - `af` American
+/// female, `bm` British male, `zf` Chinese female - which the caller decodes
+/// for display rather than us shipping 36 label strings.
+pub const KOKORO_VOICES: &[(i32, &str)] = &[
+    (0, "af_alloy"),
+    (1, "af_aoede"),
+    (2, "af_bella"),
+    (3, "af_heart"),
+    (4, "af_jessica"),
+    (5, "af_kore"),
+    (6, "af_nicole"),
+    (7, "af_nova"),
+    (8, "af_river"),
+    (9, "af_sarah"),
+    (10, "af_sky"),
+    (11, "am_adam"),
+    (12, "am_echo"),
+    (13, "am_eric"),
+    (14, "am_fenrir"),
+    (15, "am_liam"),
+    (16, "am_michael"),
+    (17, "am_onyx"),
+    (18, "am_puck"),
+    (19, "am_santa"),
+    (20, "bf_alice"),
+    (21, "bf_emma"),
+    (22, "bf_isabella"),
+    (23, "bf_lily"),
+    (24, "bm_daniel"),
+    (25, "bm_fable"),
+    (26, "bm_george"),
+    (27, "bm_lewis"),
+    (45, "zf_xiaobei"),
+    (46, "zf_xiaoni"),
+    (47, "zf_xiaoxiao"),
+    (48, "zf_xiaoyi"),
+    (49, "zm_yunjian"),
+    (50, "zm_yunxi"),
+    (51, "zm_yunxia"),
+    (52, "zm_yunyang"),
+];
+
+/// The Kokoro voice the sheet opens on: the model's own default.
+pub const KOKORO_DEFAULT: i32 = 3;
+
+/// The Kokoro voice the sheet opens on when the Chinese filter is on:
+/// the model's own Chinese default (Tài's choice, 2026-11-24).
+pub const KOKORO_DEFAULT_ZH: i32 = 45;
+
 /// The voice the sheet opens on: the model's own default.
 pub const VIENEU_DEFAULT: i32 = 4004;
 
-/// Which family a voice id belongs to: VieNeu for one of its 25 presets,
-/// nothing for anything else.
+/// Which family a voice id belongs to: Kokoro for one of its 36 speakers,
+/// VieNeu for one of its 25 presets, nothing for anything else.
 pub fn voice_family(voice: i32) -> Option<Family> {
-    if VIENEU_VOICES.iter().any(|(id, _, _)| *id == voice) {
+    if KOKORO_VOICES.iter().any(|(id, _)| *id == voice) {
+        Some(Family::Kokoro)
+    } else if VIENEU_VOICES.iter().any(|(id, _, _)| *id == voice) {
         Some(Family::VieNeu)
     } else {
         None
@@ -171,10 +259,16 @@ pub fn voice_family(voice: i32) -> Option<Family> {
 
 /// The upstream name of a voice, for the log line and the file name.
 fn voice_name(voice: i32) -> Option<&'static str> {
-    VIENEU_VOICES
+    KOKORO_VOICES
         .iter()
-        .find(|(id, _, _)| *id == voice)
-        .map(|(_, name, _)| *name)
+        .find(|(id, _)| *id == voice)
+        .map(|(_, name)| *name)
+        .or_else(|| {
+            VIENEU_VOICES
+                .iter()
+                .find(|(id, _, _)| *id == voice)
+                .map(|(_, name, _)| *name)
+        })
 }
 
 /// What the voice picker shows under a VieNeu voice's name, if it is one.
@@ -187,6 +281,16 @@ pub fn vieneu_voice_detail(name: &str) -> Option<&'static str> {
 
 fn known(id: &str) -> Option<&'static KnownModel> {
     KNOWN_MODELS.iter().find(|model| model.id == id)
+}
+
+/// The archive a bundle arrives as, and what it is called on the mirror.
+fn model_archive(id: &str) -> String {
+    format!("{id}.tar.bz2")
+}
+
+/// Where the mirror was filled from, and the second place a download tries.
+fn model_upstream(id: &str) -> String {
+    format!("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{id}.tar.bz2")
 }
 
 /// Where downloaded models live: `<app data>/tts-models/<id>/`.
@@ -203,10 +307,26 @@ fn model_dir(dirs: &AppDirs, id: &str) -> Result<PathBuf, String> {
     Ok(models_dir(dirs)?.join(id))
 }
 
-/// A bundle counts as downloaded once its files are in place: the app's
-/// own copy, or the trial install it falls back to.
+/// A bundle counts as downloaded once its files are in place: a Kokoro
+/// bundle once its network is in place, a VieNeu one once the app's own
+/// copy, or the trial install it falls back to, is complete.
 fn model_downloaded(dirs: &AppDirs, id: &str) -> bool {
-    model_dir(dirs, id).is_ok() && vieneu_model_dirs(dirs).is_some()
+    let Ok(dir) = model_dir(dirs, id) else {
+        return false;
+    };
+    match family_of(id) {
+        Family::VieNeu => vieneu_model_dirs(dirs).is_some(),
+        Family::Kokoro => onnx_file(&dir).is_some(),
+    }
+}
+
+/// The `.onnx` network inside an unpacked bundle. Located by scanning
+/// rather than by name, so a renamed network still loads.
+fn onnx_file(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
+        let path = entry.path();
+        (path.extension().is_some_and(|ext| ext == "onnx")).then_some(path)
+    })
 }
 
 /// One model, as the settings panel shows it.
@@ -231,8 +351,8 @@ pub struct ModelStatus {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceInfo {
-    /// The voice id, what synthesis wants back: one of the VieNeu
-    /// presets, 4000..=4024.
+    /// The voice id, what synthesis wants back: one of the Kokoro
+    /// speakers, 0..=52, or one of the VieNeu presets, 4000..=4024.
     pub id: i32,
     /// The voice name, e.g. "Hải Đăng"; the picker shows it as it is.
     pub name: String,
@@ -309,9 +429,11 @@ pub struct SpeakResult {
     pub duration: f64,
 }
 
-/// A loaded model: VieNeu reads through its sidecar, so no network is
-/// loaded here, only the port the server answers on.
+/// A loaded model: a sherpa-onnx network, or the port the VieNeu sidecar
+/// answers on.
 enum Engine {
+    /// Kokoro reads in-process through sherpa-onnx.
+    Sherpa(OfflineTts),
     /// VieNeu reads through its sidecar: no network is loaded here, only
     /// the port the server answers on.
     VieNeu { port: u16 },
@@ -334,6 +456,10 @@ pub struct Speech {
     gate: Arc<SingleFlight>,
     downloads: Arc<SingleFlight>,
     engine: Mutex<Option<CachedEngine>>,
+    /// The models the accelerator failed to run this session: loaded for
+    /// the CPU from then on, rather than tried there and failed again each
+    /// time one is loaded.
+    on_cpu: Mutex<std::collections::HashSet<String>>,
 }
 
 impl Default for Speech {
@@ -349,6 +475,7 @@ impl Speech {
             gate: Arc::new(SingleFlight::new()),
             downloads: Arc::new(SingleFlight::new()),
             engine: Mutex::new(None),
+            on_cpu: Mutex::new(std::collections::HashSet::new()),
         }
     }
 
@@ -368,21 +495,33 @@ impl Speech {
                     downloaded: model_downloaded(dirs, model.id),
                 })
                 .collect(),
-            voices: VIENEU_VOICES
+            voices: KOKORO_VOICES
                 .iter()
-                .map(|(id, name, _)| VoiceInfo {
+                .map(|(id, name)| VoiceInfo {
+                    id: *id,
+                    name: (*name).to_owned(),
+                    family: Family::Kokoro,
+                    avatar: None,
+                })
+                .chain(VIENEU_VOICES.iter().map(|(id, name, _)| VoiceInfo {
                     id: *id,
                     name: (*name).to_owned(),
                     family: Family::VieNeu,
                     avatar: None,
-                })
+                }))
                 .collect(),
         })
     }
 
-    /// Downloads the VieNeu bundle: its thirteen files and the Python
+    /// Downloads a bundle: a Kokoro one as a single archive, unpacked
+    /// into place, or the VieNeu one as its thirteen files and the Python
     /// environment the sidecar runs in. Blocks for the whole download:
     /// run it on its own thread.
+    ///
+    /// The archive lands in a `.part`, unpacks into a `.staging-<id>`
+    /// folder, and only the final rename puts `<id>/` in place - killed
+    /// at any earlier point, nothing is left that could be mistaken for
+    /// a model.
     pub fn download_model(
         &self,
         dirs: &AppDirs,
@@ -393,8 +532,87 @@ impl Speech {
         let cancel = job.cancel_flag();
         // Only a known id reaches the download; anything else is refused
         // here rather than halfway through.
-        model_dir(dirs, id)?;
-        download_vieneu(dirs, cancel, &mut progress)
+        let destination = model_dir(dirs, id)?;
+        if family_of(id) == Family::VieNeu {
+            return download_vieneu(dirs, cancel, &mut progress);
+        }
+        if onnx_file(&destination).is_some() {
+            return Ok(());
+        }
+        let parent = models_dir(dirs)?;
+        let estimate = known(id).map(|model| model.approx_bytes).unwrap_or(0);
+
+        let archive = parent.join(format!("{id}.tar.bz2.part"));
+        let staging = parent.join(format!(".staging-{id}"));
+        let result = (|| {
+            let (received, total) = crate::fetch_model(
+                &model_archive(id),
+                &model_upstream(id),
+                &archive,
+                id,
+                estimate,
+                known(id).map(|model| model.sha256).unwrap_or(""),
+                cancel,
+                &mut progress,
+            )?;
+
+            // Unpacking a 130 MB bz2 takes long enough to deserve its own
+            // phase on the progress bar.
+            progress(DownloadProgress {
+                id: id.to_owned(),
+                received,
+                total,
+                unpacking: true,
+                done: false,
+            });
+
+            let _ = std::fs::remove_dir_all(&staging);
+            std::fs::create_dir_all(&staging)
+                .map_err(|error| format!("could not create {}: {error}", staging.display()))?;
+
+            let file = std::fs::File::open(&archive)
+                .map_err(|error| format!("could not reopen the download: {error}"))?;
+            let tar = bzip2::read::BzDecoder::new(std::io::BufReader::new(file));
+            let mut entries = tar::Archive::new(tar);
+            for entry in entries
+                .entries()
+                .map_err(|error| format!("could not read the archive: {error}"))?
+            {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err("download cancelled".to_owned());
+                }
+                // `unpack_in` refuses paths that escape the staging folder,
+                // so a hostile archive can drop files nowhere else.
+                entry
+                    .and_then(|mut entry| entry.unpack_in(&staging))
+                    .map_err(|error| format!("could not unpack the archive: {error}"))?;
+            }
+
+            let unpacked = staging.join(id);
+            if onnx_file(&unpacked).is_none() {
+                return Err("the archive did not contain the expected model".to_owned());
+            }
+            // A leftover folder from an older torn unpack would fail the
+            // rename; it holds no model (checked above), so it goes.
+            let _ = std::fs::remove_dir_all(&destination);
+            std::fs::rename(&unpacked, &destination)
+                .map_err(|error| format!("could not finish {}: {error}", destination.display()))?;
+
+            progress(DownloadProgress {
+                id: id.to_owned(),
+                received,
+                total,
+                unpacking: false,
+                done: true,
+            });
+            Ok(())
+        })();
+
+        // The archive and staging folder are dead weight whether the unpack
+        // finished or failed; only `<id>/` matters now.
+        let _ = std::fs::remove_file(&archive);
+        let _ = std::fs::remove_dir_all(&staging);
+        result
     }
 
     /// Asks the running download to stop. Idle is a harmless no-op.
@@ -455,15 +673,46 @@ impl Speech {
         // Load before overwriting: a failed load keeps the old engine.
         progress(JobStage::Loading);
         let loading = std::time::Instant::now();
-        log::info!("tts: loading {model_id} from {}", dir.display());
-        let port = self.ensure_vieneu_sidecar(dirs)?;
+        let family = family_of(model_id);
+        let load = |accelerated: bool| -> Result<Engine, String> {
+            log::info!(
+                "tts: loading {model_id} from {} for the {}",
+                dir.display(),
+                if accelerated { "accelerator" } else { "CPU" }
+            );
+            Ok(match family {
+                Family::Kokoro => Engine::Sherpa(load_kokoro(&dir, accelerated)?),
+                Family::VieNeu => Engine::VieNeu {
+                    port: self.ensure_vieneu_sidecar(dirs)?,
+                },
+            })
+        };
+        // The accelerator where there is one, and the CPU when a model
+        // will not load for it: slower is better than not at all, and
+        // nobody should have to find a setting to get the voice back.
+        // A model the accelerator failed to run this session goes
+        // straight to the CPU.
+        let refused = self
+            .on_cpu
+            .lock()
+            .is_ok_and(|models| models.contains(model_id));
+        let tts = match load(crate::accelerated() && !refused) {
+            Ok(tts) => tts,
+            Err(error) if crate::accelerated() && !refused => {
+                log::warn!(
+                    "tts: {model_id} would not load on the accelerator ({error}); loading it for the CPU",
+                );
+                load(false)?
+            }
+            Err(error) => return Err(error),
+        };
         log::info!(
             "tts: {model_id} loaded in {:.1}s",
             loading.elapsed().as_secs_f32()
         );
         *engine = Some(CachedEngine {
             model_id: model_id.to_owned(),
-            tts: Engine::VieNeu { port },
+            tts,
         });
         Ok(())
     }
@@ -619,6 +868,16 @@ impl Speech {
             }
             None => return Err(format!("unknown voice {}", request.voice)),
         }
+        let speed = if request.speed.is_finite() {
+            request.speed.clamp(0.5, 2.0)
+        } else {
+            1.0
+        };
+        let defaults = GenerationConfig::default();
+        let silence_scale = request
+            .pauses
+            .filter(|pauses| pauses.is_finite())
+            .map_or(defaults.silence_scale, |pauses| pauses.clamp(0.0, 1.0));
         if !model_downloaded(dirs, &request.model_id) {
             return Err(format!(
                 "model {} is not downloaded - see Settings > Speech",
@@ -645,8 +904,6 @@ impl Speech {
         let Some(cached) = engine.as_ref() else {
             return Err("the voice model was removed - download it again".to_owned());
         };
-        let Engine::VieNeu { port } = &cached.tts;
-
         // Wall-clock millis plus process id: unique enough for files created
         // by one human clicking a button, and stable for the media bin name.
         let stamp = std::time::SystemTime::now()
@@ -656,15 +913,88 @@ impl Speech {
         let voice_name = voice_name(request.voice).unwrap_or("voice");
         let file = out_dir.join(format!("speech-{voice_name}-{stamp}.wav"));
 
-        self.read_vieneu_to_file(
-            *port,
-            voice_name,
-            text,
-            &file,
-            &cancel,
-            &mut progress,
-            &started,
-        )
+        let tts = match &cached.tts {
+            Engine::Sherpa(tts) => tts,
+            Engine::VieNeu { port } => {
+                return self.read_vieneu_to_file(
+                    *port,
+                    voice_name,
+                    text,
+                    &file,
+                    &cancel,
+                    &mut progress,
+                    &started,
+                );
+            }
+        };
+
+        // Kokoro picks its speaker by id.
+        let generation = GenerationConfig {
+            sid: request.voice,
+            speed,
+            silence_scale,
+            ..Default::default()
+        };
+
+        // Sherpa reports as each sentence is done, and the next is about
+        // as long as the average one so far: before the first report, one
+        // of the sentences the text appears to have.
+        let first = 1.0 / sentences(text) as f32;
+        progress(JobStage::Working {
+            done: 0.0,
+            next: first,
+        });
+        let progress_cancel = Arc::clone(&cancel);
+        let mut last_fraction = -1.0f32;
+        let mut reports = 0u32;
+        let audio = tts
+            .generate_with_config(
+                text,
+                &generation,
+                Some(move |_samples: &[f32], fraction: f32| -> bool {
+                    if progress_cancel.load(Ordering::Relaxed) {
+                        return false;
+                    }
+                    // The engine reports once per sentence; only meaningful
+                    // movement is worth a redraw.
+                    reports += 1;
+                    if fraction - last_fraction >= 0.01 {
+                        last_fraction = fraction;
+                        let step = fraction / reports as f32;
+                        progress(JobStage::Working {
+                            done: fraction,
+                            next: (fraction + step).min(1.0),
+                        });
+                    }
+                    true
+                }),
+            )
+            .ok_or_else(|| "speech generation failed".to_owned())?;
+
+        // A cancelled run still returns the samples made so far; the user
+        // asked for none of them.
+        if cancel.load(Ordering::Relaxed) {
+            return Err("speech generation cancelled".to_owned());
+        }
+        if audio.samples().is_empty() {
+            return Err("the engine produced no audio for this text".to_owned());
+        }
+
+        if !audio.save(&file.to_string_lossy()) {
+            return Err(format!("could not write {}", file.display()));
+        }
+
+        let duration = audio.samples().len() as f64 / f64::from(audio.sample_rate().max(1));
+        log::info!(
+            "tts: wrote {} ({duration:.2}s at {} Hz) in {:.1}s",
+            file.display(),
+            audio.sample_rate(),
+            started.elapsed().as_secs_f32()
+        );
+        Ok(SpeakResult {
+            path: file.to_string_lossy().into_owned(),
+            duration,
+        })
     }
 
     /// Reads one short sentence in a voice so it can be heard before a
@@ -700,19 +1030,50 @@ impl Speech {
         let Some(cached) = engine.as_ref() else {
             return Err("the voice model was removed - download it again".to_owned());
         };
-        let Engine::VieNeu { port } = &cached.tts;
-        let port = *port;
+        if let Engine::VieNeu { port } = &cached.tts {
+            let port = *port;
+            let out_dir = dirs.data.join("tts-preview");
+            std::fs::create_dir_all(&out_dir)
+                .map_err(|error| format!("could not create {}: {error}", out_dir.display()))?;
+            let file = out_dir.join(format!("voice-{voice}.wav"));
+            let name = voice_name(voice).unwrap_or("voice");
+            let wav = self.vieneu_speak(port, name, text, &cancel, &mut |_| {})?;
+            if cancel.load(Ordering::Relaxed) {
+                return Err("voice preview cancelled".to_owned());
+            }
+            std::fs::write(&file, &wav)
+                .map_err(|error| format!("could not write {}: {error}", file.display()))?;
+            return Ok(file);
+        }
+        let Engine::Sherpa(tts) = &cached.tts else {
+            unreachable!("VieNeu previews return above");
+        };
+        let generation = GenerationConfig {
+            sid: voice,
+            speed: 1.0,
+            ..Default::default()
+        };
+        let cancel_cb = Arc::clone(&cancel);
+        let audio = tts
+            .generate_with_config(
+                text,
+                &generation,
+                Some(move |_: &[f32], _: f32| !cancel_cb.load(Ordering::Relaxed)),
+            )
+            .ok_or_else(|| "speech generation failed".to_owned())?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err("voice preview cancelled".to_owned());
+        }
+        if audio.samples().is_empty() {
+            return Err("the engine produced no audio for this text".to_owned());
+        }
         let out_dir = dirs.data.join("tts-preview");
         std::fs::create_dir_all(&out_dir)
             .map_err(|error| format!("could not create {}: {error}", out_dir.display()))?;
         let file = out_dir.join(format!("voice-{voice}.wav"));
-        let name = voice_name(voice).unwrap_or("voice");
-        let wav = self.vieneu_speak(port, name, text, &cancel, &mut |_| {})?;
-        if cancel.load(Ordering::Relaxed) {
-            return Err("voice preview cancelled".to_owned());
+        if !audio.save(&file.to_string_lossy()) {
+            return Err(format!("could not write {}", file.display()));
         }
-        std::fs::write(&file, &wav)
-            .map_err(|error| format!("could not write {}: {error}", file.display()))?;
         Ok(file)
     }
 
@@ -725,6 +1086,69 @@ impl Speech {
     pub fn is_busy(&self) -> bool {
         self.gate.is_busy()
     }
+}
+
+/// The provider the engine asks sherpa-onnx for: the accelerator where
+/// there is one, and the CPU otherwise. sherpa falls back to the CPU
+/// itself, with a line in the log, where its runtime was built without
+/// the one asked for.
+fn provider(accelerated: bool) -> &'static str {
+    if accelerated && cfg!(target_os = "macos") {
+        "coreml"
+    } else {
+        "cpu"
+    }
+}
+
+/// The threads the engine may use: every core up to eight.
+fn threads() -> i32 {
+    std::thread::available_parallelism()
+        .map(|count| count.get().min(8))
+        .unwrap_or(4) as i32
+}
+
+/// Builds the engine for a Kokoro bundle.
+///
+/// The lexicon list mirrors the official sherpa-onnx invocation for this
+/// bundle: US English and Chinese, joined by commas, each only if present.
+fn load_kokoro(dir: &Path, accelerated: bool) -> Result<OfflineTts, String> {
+    let network = onnx_file(dir)
+        .ok_or_else(|| "the model folder has no .onnx network - re-download it".to_owned())?;
+    let existing = |name: &str| {
+        let path = dir.join(name);
+        path.is_file().then(|| path.to_string_lossy().into_owned())
+    };
+    let lexicon: Vec<String> = ["lexicon-us-en.txt", "lexicon-zh.txt"]
+        .iter()
+        .filter_map(|name| existing(name))
+        .collect();
+
+    let config = OfflineTtsConfig {
+        model: OfflineTtsModelConfig {
+            kokoro: OfflineTtsKokoroModelConfig {
+                model: Some(network.to_string_lossy().into_owned()),
+                voices: existing("voices.bin"),
+                tokens: existing("tokens.txt"),
+                data_dir: {
+                    let data = dir.join("espeak-ng-data");
+                    data.is_dir().then(|| data.to_string_lossy().into_owned())
+                },
+                dict_dir: {
+                    let dict = dir.join("dict");
+                    dict.is_dir().then(|| dict.to_string_lossy().into_owned())
+                },
+                lexicon: (!lexicon.is_empty()).then(|| lexicon.join(",")),
+                ..Default::default()
+            },
+            num_threads: threads(),
+            provider: Some(provider(accelerated).to_owned()),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    OfflineTts::create(&config)
+        .ok_or_else(|| "the speech engine failed to load - try re-downloading the model".to_owned())
 }
 
 /// Whether the sidecar answers on `port`.
@@ -979,6 +1403,15 @@ fn ensure_vieneu_python(
     result
 }
 
+/// How many stretches with words a text holds: what the progress bar
+/// counts before the first sentence report.
+fn sentences(text: &str) -> usize {
+    text.split(['.', '!', '?', '。', '！', '？', '\n'])
+        .filter(|sentence| sentence.chars().any(char::is_alphanumeric))
+        .count()
+        .max(1)
+}
+
 /// The stretches a VieNeu read is sent in: sentences, kept whole while
 /// they fit the server's chunk, split at commas past that. The server
 /// chunks on its own too, but a sentence at a time is what the progress
@@ -1142,6 +1575,45 @@ fn wav_duration(wav: &[u8]) -> f64 {
 mod tests {
     use super::*;
 
+    /// The sentences a bar expects are the stretches with words in them:
+    /// trailing marks, ellipses and blank lines add none, and a text with
+    /// no mark at all is one.
+    #[test]
+    fn sentences_are_the_stretches_with_words() {
+        assert_eq!(sentences("Hello there. How are you? Fine!"), 3);
+        assert_eq!(sentences("Wait... what?!\n\nOkay."), 3);
+        assert_eq!(sentences("no marks at all"), 1);
+        assert_eq!(sentences("。！"), 1);
+        assert_eq!(sentences("你好。再见！"), 2);
+    }
+
+    /// The Kokoro table holds the model's own EN + ZH speakers, in its
+    /// order, with ids nothing else uses and the model's default among them.
+    #[test]
+    fn the_kokoro_table_holds_the_models_own_speakers() {
+        assert_eq!(KOKORO_VOICES.len(), 36);
+        assert_eq!(KOKORO_VOICES[0].1, "af_alloy");
+        assert_eq!(KOKORO_VOICES[3].1, "af_heart");
+        assert_eq!(KOKORO_VOICES[27].1, "bm_lewis");
+        assert_eq!(KOKORO_VOICES[28].1, "zf_xiaobei");
+        assert_eq!(KOKORO_VOICES[35].1, "zm_yunyang");
+        assert_eq!(KOKORO_DEFAULT, 3);
+        assert_eq!(KOKORO_DEFAULT_ZH, 45);
+        let mut ids: Vec<i32> = KOKORO_VOICES.iter().map(|(id, _)| *id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 36);
+        assert!(ids.iter().all(|id| (0..=52).contains(id)));
+        assert_eq!(family_of("kokoro-int8-multi-lang-v1_0"), Family::Kokoro);
+        assert_eq!(family_of("kokoro-multi-lang-v1_0"), Family::Kokoro);
+        assert_eq!(voice_family(0), Some(Family::Kokoro));
+        assert_eq!(voice_family(3), Some(Family::Kokoro));
+        assert_eq!(voice_family(52), Some(Family::Kokoro));
+        assert_eq!(voice_family(28), None);
+        assert_eq!(voice_name(3), Some("af_heart"));
+        assert_eq!(voice_name(45), Some("zf_xiaobei"));
+    }
+
     /// The VieNeu table holds the model's own 25 presets, in its order,
     /// with ids nothing else uses and the model's default among them.
     #[test]
@@ -1245,7 +1717,7 @@ mod tests {
         assert_eq!(voice_family(4000), Some(Family::VieNeu));
         assert_eq!(voice_family(4024), Some(Family::VieNeu));
         assert_eq!(voice_family(3000), None);
-        assert_eq!(voice_family(3), None);
+        assert_eq!(voice_family(3), Some(Family::Kokoro));
         assert_eq!(voice_family(53), None);
         assert_eq!(voice_family(-1), None);
         assert_eq!(voice_name(4000), Some("Adam bựa"));
@@ -1257,9 +1729,20 @@ mod tests {
             assert_eq!(voice_name(*id), Some(*name));
             assert_eq!(voice_family(*id), Some(Family::VieNeu));
         }
+        // Every Kokoro voice belongs to Kokoro.
+        for (id, _) in KOKORO_VOICES {
+            assert_eq!(voice_family(*id), Some(Family::Kokoro));
+        }
         for model in KNOWN_MODELS {
             assert!(known(model.id).is_some());
-            assert_eq!(family_of(model.id), Family::VieNeu);
+            assert_eq!(
+                family_of(model.id),
+                if model.id.starts_with("kokoro-") {
+                    Family::Kokoro
+                } else {
+                    Family::VieNeu
+                }
+            );
             assert!(model.approx_bytes > 0);
         }
     }

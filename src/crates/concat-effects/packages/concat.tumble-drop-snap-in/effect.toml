@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.tumble-drop-snap-in"
+name = "Tumble Drop Snap In"
+kind = "effect"
+category = "Motion"
+order = 2110
+description = "The clip tumbles, drops and snaps in, turning end over end as its scale snaps to normal and it falls into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

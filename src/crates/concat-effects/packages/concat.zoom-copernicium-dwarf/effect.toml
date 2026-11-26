@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-copernicium-dwarf"
+name = "Zoom Copernicium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 244
+description = "The camera zooms and copernicium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

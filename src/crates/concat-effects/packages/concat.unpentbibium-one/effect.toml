@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.unpentbibium-one"
+name = "Unpentbibium One"
+kind = "filter"
+category = "Portrait"
+order = 689
+intensity = "tone"
+description = "Unpentbibium One on a face: warm, soft, dear — a look you hold close."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "warm"
+label = "Warm"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

@@ -1,0 +1,43 @@
+struct Params { duration: f32 }
+
+// Rotate a point around the picture centre by `angle` radians.
+fn spin_coord(uv: vec2<f32>, angle: f32) -> vec2<f32> {
+    let ca = cos(angle);
+    let sa = sin(angle);
+    let d = uv - vec2<f32>(0.5);
+    return vec2<f32>(d.x * ca - d.y * sa, d.x * sa + d.y * ca) + vec2<f32>(0.5);
+}
+// Each word drifts into place diagonally from a corner and turns a quarter turn, sharpening out of a soft blur, one after another.
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let p = clamp(frame.clip_time / max(params.duration, 0.001), 0.0, 1.0);
+    let w = clamp((p - reveal_order(uv) * 0.75) * 4.0, 0.0, 1.0);
+    // The drift from word-blur-drift-in and the spin from
+    // word-blur-spin-in, both driven by the same per-word
+    // progress. The slide-spin shape (round 74): the drift shift
+    // goes straight into spin_coord. A translation plus a
+    // rotation. At w = 1 the drift shift is exactly (0, 0) and
+    // the spin angle is exactly 0, so the word sits at its rest
+    // place and rest orientation.
+    // NOTE: this body's spin angle is named `angle`, exactly as
+    // slide-spin names it - there is only one angle here, so no
+    // second name is needed (unlike the orbit bodies, where the
+    // orbit angle and the spin angle are different motions).
+    let shift = (1.0 - w) * vec2<f32>(0.6, 0.6);
+    let angle = -(1.0 - w) * 1.5707963;
+    let coord = spin_coord(uv + shift, angle);
+    if (coord.x < 0.0 || coord.x > 1.0 || coord.y < 0.0 || coord.y > 1.0) {
+        return vec4<f32>(0.0);
+    }
+    // The same 3x3 box blur text-blur-in uses: at full progress the
+    // radius is 0, so all nine taps read the same pixel and the
+    // picture is exactly sharp.
+    let r = texel() * (1.0 - w) * 8.0;
+    var sum = vec4<f32>(0.0);
+    for (var y: i32 = -1; y <= 1; y++) {
+        for (var x: i32 = -1; x <= 1; x++) {
+            sum += sample(coord + vec2<f32>(f32(x), f32(y)) * r);
+        }
+    }
+    let c = sum / 9.0;
+    return vec4<f32>(c.rgb * w, c.a * w);
+}

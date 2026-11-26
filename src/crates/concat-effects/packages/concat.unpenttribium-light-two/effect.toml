@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.unpenttribium-light-two"
+name = "Unpenttribium Light Two"
+kind = "filter"
+category = "Everyday"
+order = 647
+intensity = "tone"
+description = "A unpenttribium light two in the morning: plain, warm, bright — an ordinary good day."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 65
+step = 1
+unit = "%"
+
+[[param]]
+key = "morning"
+label = "Morning"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

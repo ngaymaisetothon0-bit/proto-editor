@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-triununiumide-dissolve"
+name = "Zirconium Triununiumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 481
+description = "Zirconium triununiumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

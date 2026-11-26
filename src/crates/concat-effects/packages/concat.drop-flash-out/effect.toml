@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.drop-flash-out"
+name = "Drop Flash Out"
+kind = "effect"
+category = "Motion"
+order = 569
+description = "The clip drops and flashes out, its flash flaring as it falls away over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

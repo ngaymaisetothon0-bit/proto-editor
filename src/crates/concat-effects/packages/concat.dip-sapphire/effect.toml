@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-sapphire"
+name = "Dip to Sapphire"
+kind = "transition"
+category = "Basic"
+order = 75
+description = "The cut dips through sapphire, like a soft flash of blue."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

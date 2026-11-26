@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-zoom-slide-in"
+name = "Whirl Zoom Slide In"
+kind = "effect"
+category = "Motion"
+order = 1817
+description = "The clip whirls, zooms and slides in, spinning two full turns as it grows from the left to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-kingfishers"
+name = "Slide Kingfishers"
+kind = "transition"
+category = "Slide"
+order = 187
+description = "The new shot slides in kingfisher by kingfisher, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

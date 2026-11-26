@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-lincoln-sparrow"
+name = "Slide Lincoln Sparrow"
+kind = "transition"
+category = "Slide"
+order = 731
+description = "The new shot slides in lincoln sparrow by lincoln sparrow, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

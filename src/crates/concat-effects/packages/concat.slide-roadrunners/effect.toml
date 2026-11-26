@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-roadrunners"
+name = "Slide Roadrunners"
+kind = "transition"
+category = "Slide"
+order = 186
+description = "The new shot slides in roadrunner by roadrunner, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

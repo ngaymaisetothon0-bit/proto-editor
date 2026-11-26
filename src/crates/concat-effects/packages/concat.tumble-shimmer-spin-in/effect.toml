@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.tumble-shimmer-spin-in"
+name = "Tumble Shimmer Spin In"
+kind = "effect"
+category = "Motion"
+order = 1834
+description = "The clip tumbles, shimmers and spins in, turning end over end as its brightness ripples through one full turn over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.rise-melt-slide-out"
+name = "Rise Melt Slide Out"
+kind = "effect"
+category = "Motion"
+order = 1178
+description = "The clip rises, melts and slides out, squashing as it glides away and floats off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

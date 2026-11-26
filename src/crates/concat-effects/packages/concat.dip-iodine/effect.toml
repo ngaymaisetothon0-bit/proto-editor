@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-iodine"
+name = "Dip to Iodine"
+kind = "transition"
+category = "Basic"
+order = 164
+description = "The cut dips through iodine, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

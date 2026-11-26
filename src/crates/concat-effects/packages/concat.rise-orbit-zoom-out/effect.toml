@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.rise-orbit-zoom-out"
+name = "Rise Orbit Zoom Out"
+kind = "effect"
+category = "Motion"
+order = 792
+description = "The clip rises, orbits and zooms out, circling as it shrinks and floats off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

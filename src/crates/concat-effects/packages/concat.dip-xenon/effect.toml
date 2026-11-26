@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-xenon"
+name = "Dip to Xenon"
+kind = "transition"
+category = "Basic"
+order = 165
+description = "The cut dips through xenon, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

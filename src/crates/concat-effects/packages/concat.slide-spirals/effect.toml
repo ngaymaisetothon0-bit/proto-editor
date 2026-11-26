@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-spirals"
+name = "Slide Spirals"
+kind = "transition"
+category = "Slide"
+order = 50
+description = "The new shot slides in arm by arm, spiral by spiral."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

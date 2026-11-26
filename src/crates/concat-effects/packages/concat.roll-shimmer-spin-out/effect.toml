@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.roll-shimmer-spin-out"
+name = "Roll Shimmer Spin Out"
+kind = "effect"
+category = "Motion"
+order = 1556
+description = "The clip rolls, shimmers and spins out, turning two full circles as its brightness dips once over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

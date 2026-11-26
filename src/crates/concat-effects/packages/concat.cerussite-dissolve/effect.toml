@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.cerussite-dissolve"
+name = "Cerussite Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 175
+description = "Cerussite flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

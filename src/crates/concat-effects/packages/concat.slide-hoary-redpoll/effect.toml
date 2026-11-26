@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-hoary-redpoll"
+name = "Slide Hoary Redpoll"
+kind = "transition"
+category = "Slide"
+order = 620
+description = "The new shot slides in hoary redpoll by hoary redpoll, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

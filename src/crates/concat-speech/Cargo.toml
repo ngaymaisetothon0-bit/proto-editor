@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Speech in and out: on-device transcription with whisper.cpp, and text to speech with VieNeu-TTS v3 Turbo."
+description = "Speech in and out: on-device transcription with whisper.cpp, and text to speech with Kokoro and VieNeu-TTS v3 Turbo."
 
 [dependencies]
 concat-host.workspace = true
@@ -17,16 +17,67 @@ serde_json.workspace = true
 # for one GET.
 ureq = "2"
 
+# Kokoro models arrive as tar.bz2 archives, hence tar + bzip2 (pure-Rust
+# decompression, no system tools).
+tar = "0.4"
+bzip2 = "0.6"
+
 # What a run says about itself: which model loaded, how long a read took,
 # where a loop ran out. Through the facade, so the window's log file and a
 # terminal both get it; see concat-host's logs.rs.
 log = { version = "0.4", features = ["std"] }
+
+# Translation: a MarianMT model through ONNX Runtime (see translate.rs).
+# The workspace pins ort; the CPU provider is always there, and the
+# platform's accelerator is a feature per target below, as in
+# concat-vision. The model's `tokenizer.json` (a Unigram
+# SentencePiece conversion, verified to reproduce the slow
+# MarianTokenizer's ids exactly) is loaded by a small Viterbi
+# encoder in translate.rs - not the `tokenizers` crate, whose
+# precompiled SentencePiece static library breaks the link
+# (static CRT vs the app's dynamic CRT, LNK2005/LNK1169).
+ort = { workspace = true }
 
 # Transcription: whisper.cpp in-process. Built from source by cmake at build
 # time; on macOS with Metal so the encoder runs on the GPU. `raw-api` for
 # ggml's backend registry: where whisper.cpp is a shared build, its CPU
 # kernels are loaded by hand (transcribe.rs, `cpu_backend`).
 whisper-rs = { version = "0.16", features = ["raw-api"] }
+
+# Text to speech: the official k2-fsa bindings. Linked statically on the
+# desktop Unixes, so the binary carries no extra dylibs.
+[target.'cfg(not(any(windows, target_os = "android", target_os = "ios")))'.dependencies]
+sherpa-onnx = "1.13"
+
+# Elsewhere it is the shared library.
+#
+# On Windows it must be: the only static archives k2-fsa publishes are /MT
+# (static CRT), and MSVC refuses to link those into a binary whose every
+# other object - Rust's own runtime, Skia, whisper - is /MD. LNK2038, on
+# every object pair. The /MT code stays sealed inside the DLLs, which ship
+# beside the binary.
+#
+# Windows builds must also set SHERPA_ONNX_LIB_DIR to a directory holding
+# only the import .lib files (CI does; ~/.cargo/config.toml locally). Left
+# to its own download, the sys crate finds the DLLs next to the import
+# libraries and tries to copy them into the "profile directory" - which it
+# locates by searching for an ancestor named after $PROFILE, a walk that
+# panics under the custom `app` profile. Keeping the DLLs out of the lib
+# directory skips that code path; packaging ships them explicitly.
+#
+# On the phones it is what k2-fsa publishes: one archive of .so files per
+# Android ABI, which the app's jniLibs carry, and an xcframework for iOS
+# with onnxruntime folded into the one dylib the app embeds. The sys crate
+# downloads the right one for the target on its own.
+[target.'cfg(any(windows, target_os = "android", target_os = "ios"))'.dependencies]
+sherpa-onnx = { version = "1.13", default-features = false, features = ["shared"] }
+
+# DirectML on Windows asks for the provider; whether it is there is the
+# runtime's to say. The bundles link Microsoft's CPU build of ONNX
+# Runtime dynamically (see concat-vision), so the provider fails to
+# register and ort carries on with the CPU one.
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { workspace = true, features = ["directml"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.16", features = ["metal"] }

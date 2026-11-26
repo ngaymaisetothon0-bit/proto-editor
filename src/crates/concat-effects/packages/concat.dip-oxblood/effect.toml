@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-oxblood"
+name = "Dip to Oxblood"
+kind = "transition"
+category = "Basic"
+order = 48
+description = "The cut dips through oxblood, like a deep flash of red."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

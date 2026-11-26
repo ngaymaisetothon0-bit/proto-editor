@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-biunpentiumide-dissolve"
+name = "Zirconium Biunpentiumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 411
+description = "Zirconium biunpentiumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

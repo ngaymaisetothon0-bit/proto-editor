@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.quatrevigecette"
+name = "Quatrevigecette"
+kind = "filter"
+category = "Cinematic"
+order = 133
+intensity = "tone"
+description = "A quatrevigecette on the big screen: warm light, deep shadows, twenty-four voices in light."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "verse"
+label = "Verse"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

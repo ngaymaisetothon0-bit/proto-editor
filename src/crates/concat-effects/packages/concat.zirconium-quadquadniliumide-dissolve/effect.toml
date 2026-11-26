@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-quadquadniliumide-dissolve"
+name = "Zirconium Quadquadniliumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 606
+description = "Zirconium quadquadniliumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

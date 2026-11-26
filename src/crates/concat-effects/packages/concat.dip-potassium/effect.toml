@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-potassium"
+name = "Dip to Potassium"
+kind = "transition"
+category = "Basic"
+order = 116
+description = "The cut dips through potassium, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

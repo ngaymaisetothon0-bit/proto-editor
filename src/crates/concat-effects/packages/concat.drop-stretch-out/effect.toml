@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.drop-stretch-out"
+name = "Drop Stretch Out"
+kind = "effect"
+category = "Motion"
+order = 689
+description = "The clip drops and stretches out, squashing down to a flat line as it falls off over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-gulls"
+name = "Slide Gulls"
+kind = "transition"
+category = "Slide"
+order = 150
+description = "The new shot slides in gull by gull, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

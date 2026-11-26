@@ -62,9 +62,9 @@ import { SegmentedControl } from "primitives/segmented-control.slint";
 // filled button whose fill is the ink rather than the accent. The accent
 // here is New project's fill and the one link in the sheet.
 //
-// There is no template store in this tree, which is also why the library's
-// "save as template" is an unwired seam, and why the create row has no
-// fourth verb.
+// Templates live in the app data's `templates` folder: the library's
+// Templates page lists them, and the create row's third tile opens
+// that page to start a project from one.
 
 /// One option on one of the form's three ladders.
 ///
@@ -1608,6 +1608,8 @@ component WideHome inherits Rectangle {
 
     callback compose();
     callback open();
+    /// From template: open the library on its Templates page.
+    callback from-template();
     callback open-recent(path: string);
     callback forget-recent(path: string);
     callback reveal-recent(path: string);
@@ -1703,6 +1705,15 @@ component WideHome inherits Rectangle {
                         note: I18n.t("start.openProjectNote");
                         enabled: !root.busy;
                         clicked => { root.open(); }
+                    }
+
+                    CreateTile {
+                        width: root.tile-unit;
+                        glyph: Glyph.slot;
+                        title: I18n.t("start.fromTemplate");
+                        note: I18n.t("start.fromTemplateNote");
+                        enabled: !root.busy;
+                        clicked => { root.from-template(); }
                     }
 
                     if root.drop-tile: DropTile {
@@ -2072,6 +2083,8 @@ export component StartScreen inherits Rectangle {
     callback compose();
     /// Open a project that already exists, picked from disk.
     callback open();
+    /// From template: open the library on its Templates page.
+    callback from-template();
     callback open-recent(path: string);
     callback forget-recent(path: string);
     callback reveal-recent(path: string);
@@ -2098,6 +2111,7 @@ export component StartScreen inherits Rectangle {
         can-drop: root.can-drop;
         compose => { root.compose(); }
         open => { root.open(); }
+        from-template => { root.from-template(); }
         open-recent(path) => { root.open-recent(path); }
         forget-recent(path) => { root.forget-recent(path); }
         reveal-recent(path) => { root.reveal-recent(path); }

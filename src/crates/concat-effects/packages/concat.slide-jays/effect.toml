@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-jays"
+name = "Slide Jays"
+kind = "transition"
+category = "Slide"
+order = 141
+description = "The new shot slides in jay by jay, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

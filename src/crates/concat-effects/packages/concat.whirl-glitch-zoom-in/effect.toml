@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-glitch-zoom-in"
+name = "Whirl Glitch Zoom In"
+kind = "effect"
+category = "Motion"
+order = 1895
+description = "The clip whirls, glitches and zooms in, spinning two full turns as its picture slices sideways and it grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

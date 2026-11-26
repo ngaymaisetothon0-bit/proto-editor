@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-verreaux-eagles"
+name = "Slide Verreaux Eagles"
+kind = "transition"
+category = "Slide"
+order = 460
+description = "The new shot slides in verreaux eagles by verreaux eagles, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-drop-twist-in"
+name = "Swing Drop Twist In"
+kind = "effect"
+category = "Motion"
+order = 2037
+description = "The clip swings, drops and twists in, its shear settling as it falls into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

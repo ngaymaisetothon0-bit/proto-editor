@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-elderberry"
+name = "Dip to Elderberry"
+kind = "transition"
+category = "Basic"
+order = 55
+description = "The cut dips through elderberry, like a deep flash of purple."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

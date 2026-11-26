@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.swing-drop-spin-out"
+name = "Swing Drop Spin Out"
+kind = "effect"
+category = "Motion"
+order = 1926
+description = "The clip swings, drops and spins out, rocking as it falls away and turns once over its last half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

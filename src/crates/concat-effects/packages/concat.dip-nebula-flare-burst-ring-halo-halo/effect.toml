@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-nebula-flare-burst-ring-halo-halo"
+name = "Dip to Nebula Flare Burst Ring Halo Halo"
+kind = "transition"
+category = "Basic"
+order = 496
+description = "The cut dips through the nebula flare burst ring halo halo, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

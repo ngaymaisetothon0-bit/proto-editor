@@ -185,7 +185,8 @@ impl Monitor {
         spec: FrameSpec,
     ) -> Result<concat_export::PreviewSources, String> {
         let plan = self.plan_for(clips, settings, spec);
-        concat_export::preview_sources_of(&self.pool, &plan, spec.time, spec.proxy)
+        let sources = concat_export::preview_sources_of(&self.pool, &plan, spec.time, spec.proxy);
+        sources
     }
 
     /// Draws [`Monitor::frame_sources`] into a texture on the device this
@@ -212,11 +213,30 @@ impl Monitor {
         sources: &concat_export::PreviewSources,
         spec: FrameSpec,
     ) -> Result<wgpu::Texture, String> {
+        // Temporary diagnostic for the 2026-11-20 open freeze: the main
+        // thread stalls 155s, and texture_of (GPU, on the main thread) is
+        // the prime suspect. Log the call and the GPU lock if either is
+        // slow. Remove once the freeze is found.
+        struct Slow(&'static str, std::time::Instant);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let took = self.1.elapsed();
+                if took.as_millis() > 1000 {
+                    log::warn!("TEXTURE_DIAG {} took {:?}", self.0, took);
+                }
+            }
+        }
+        let _whole = Slow("texture_of", std::time::Instant::now());
         let gpu = self
             .gpu
             .as_ref()
             .ok_or_else(|| "the monitor has no GPU device".to_owned())?;
+        let lock_started = std::time::Instant::now();
         let mut gpu = gpu.lock().map_err(|_| "compositor poisoned".to_owned())?;
+        let lock_took = lock_started.elapsed();
+        if lock_took.as_millis() > 1000 {
+            log::warn!("TEXTURE_DIAG gpu lock took {:?}", lock_took);
+        }
         if sources.needs_cpu() {
             // A packaged transition, and nothing else in the way, is drawn
             // whole on the device with no round trip through memory.
@@ -293,7 +313,8 @@ impl Monitor {
     ) -> Result<Vec<u8>, String> {
         let plan = self.plan_for(clips, settings, spec);
         let sources = concat_export::preview_sources_of(&self.pool, &plan, spec.time, spec.proxy)?;
-        sources.pixels()
+        let pixels = sources.pixels();
+        pixels
     }
 
     /// Decode-ahead for the playback stream: hands the scheduler the next

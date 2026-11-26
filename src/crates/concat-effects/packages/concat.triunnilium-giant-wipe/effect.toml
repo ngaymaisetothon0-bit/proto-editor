@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.triunnilium-giant-wipe"
+name = "Triunnilium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 399
+description = "A triunnilium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

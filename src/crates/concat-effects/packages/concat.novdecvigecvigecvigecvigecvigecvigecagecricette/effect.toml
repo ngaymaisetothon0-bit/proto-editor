@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.novdecvigecvigecvigecvigecvigecvigecagecricette"
+name = "Novdecvigecvigecvigecvigecvigecvigecagecricette"
+kind = "filter"
+category = "Cinematic"
+order = 346
+intensity = "tone"
+description = "A novdecvigecvigecvigecvigecvigecvigecagecricette on the big screen: warm light, deep shadows, two hundred and thirty-seven voices in light."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "verse"
+label = "Verse"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

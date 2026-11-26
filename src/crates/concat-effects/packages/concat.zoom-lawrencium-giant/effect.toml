@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-lawrencium-giant"
+name = "Zoom Lawrencium Giant"
+kind = "transition"
+category = "Zoom"
+order = 225
+description = "The camera zooms and lawrencium giants into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

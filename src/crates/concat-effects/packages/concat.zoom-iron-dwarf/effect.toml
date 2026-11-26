@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-iron-dwarf"
+name = "Zoom Iron Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 152
+description = "The camera zooms and iron dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-seaborgium-dwarf"
+name = "Zoom Seaborgium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 232
+description = "The camera zooms and seaborgium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

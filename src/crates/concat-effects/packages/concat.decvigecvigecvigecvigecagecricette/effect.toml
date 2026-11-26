@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.decvigecvigecvigecvigecagecricette"
+name = "Decvigecvigecvigecvigecagecricette"
+kind = "filter"
+category = "Cinematic"
+order = 297
+intensity = "tone"
+description = "A decvigecvigecvigecvigecagecricette on the big screen: warm light, deep shadows, one hundred and eighty-eight voices in light."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "verse"
+label = "Verse"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

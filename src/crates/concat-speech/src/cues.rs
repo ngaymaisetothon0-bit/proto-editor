@@ -14,7 +14,7 @@
 
 use serde::Serialize;
 
-use crate::transcribe::Word;
+use crate::transcribe::{Segment, Word};
 
 /// Most words a cue holds: three, so a line stays readable at a glance.
 const MAX_WORDS: usize = 3;
@@ -32,6 +32,15 @@ const MAX_GAP: f64 = 0.5;
 /// still packs the three-word cue (~0.9 s); slow speech breaks earlier.
 /// A single slow word may run past it alone - it is a target, not a cap.
 const SOFT_SPAN: f64 = 1.0;
+/// Most characters a Chinese cue holds: ten, so a line stays readable at a
+/// glance at the caption's size - about what fits on one 9:16 line at the
+/// small size. A Chinese cue's words are single characters (see [`is_cjk`]),
+/// so this is also its word cap: the three-word cap of a spaced script
+/// would cut a Chinese cue after three characters.
+const MAX_CHARS_ZH: usize = 10;
+/// Most words a Chinese cue holds: ten single characters, the same as its
+/// character cap.
+const MAX_WORDS_ZH: usize = 10;
 
 /// One short caption line cut from words: what one title clip shows.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -41,12 +50,30 @@ pub struct Cue {
     pub start: f64,
     /// Seconds from the window's start.
     pub end: f64,
-    /// The words, joined with single spaces.
+    /// The words, joined as they read: single spaces in a spaced script,
+    /// no spaces between ideographs - see [`join_words`].
     pub text: String,
     /// The words the line was cut from, with their timings - what the
     /// karaoke highlight reads to know when each word is spoken.
     #[serde(default)]
     pub words: Vec<Word>,
+}
+
+/// A CJK ideograph: the character of Chinese, and of the scripts that
+/// share its blocks. Punctuation (，。！？、…) and fullwidth forms are NOT
+/// ideographs: they stick to the character before them, the way a comma
+/// sticks to the word before it in a spaced script.
+pub fn is_cjk(c: char) -> bool {
+    matches!(c as u32,
+        0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2A6DF)
+}
+
+/// Whether a token's bytes hold a CJK ideograph: decoded lossily, so a
+/// character split across two tokens reads as U+FFFD on each half and does
+/// NOT start a new word - the halves join into the one word, the way a
+/// Vietnamese letter split across two tokens does.
+fn token_has_cjk(bytes: &[u8]) -> bool {
+    String::from_utf8_lossy(bytes).chars().any(is_cjk)
 }
 
 /// Whisper's tokens into words.
@@ -94,7 +121,10 @@ pub fn words_from_tokens(tokens: Vec<(Vec<u8>, i64, i64)>, seg_start: f64, seg_e
         } else {
             None
         };
-        let starts_word = cur.is_none() || boundary || bytes.first() == Some(&b' ');
+        let starts_word = cur.is_none()
+            || boundary
+            || bytes.first() == Some(&b' ')
+            || token_has_cjk(&bytes);
         if starts_word {
             if let Some(group) = cur.take() {
                 groups.push(group);
@@ -186,7 +216,35 @@ pub fn words_from_tokens(tokens: Vec<(Vec<u8>, i64, i64)>, seg_start: f64, seg_e
         word.end = word.end.max(word.start).min(seg_end);
         prev_end = word.end;
     }
-    words
+    split_cjk_words(words)
+}
+
+/// A Chinese word longer than one character splits into its characters,
+/// each with an even share of the word's time: the karaoke highlight moves
+/// character by character, and the title layout cuts a Chinese line into
+/// one box per character too, so the highlight's boxes and the word's boxes
+/// stay one-to-one. A word that mixes ideographs with other characters (a
+/// digit, a Latin letter, punctuation stuck to the character before it)
+/// stays whole.
+fn split_cjk_words(words: Vec<Word>) -> Vec<Word> {
+    let mut out = Vec::with_capacity(words.len());
+    for word in words {
+        let chars: Vec<char> = word.text.chars().collect();
+        if chars.len() > 1 && chars.iter().all(|&c| is_cjk(c)) {
+            let n = chars.len() as f64;
+            let span = word.end - word.start;
+            for (i, c) in chars.into_iter().enumerate() {
+                out.push(Word {
+                    start: word.start + span * i as f64 / n,
+                    end: word.start + span * (i as f64 + 1.0) / n,
+                    text: c.to_string(),
+                });
+            }
+        } else {
+            out.push(word);
+        }
+    }
+    out
 }
 
 /// Words into short cues, in time order.
@@ -197,6 +255,10 @@ pub fn words_from_tokens(tokens: Vec<(Vec<u8>, i64, i64)>, seg_start: f64, seg_e
 /// word, or when the cue would run past the [`SOFT_SPAN`] target with two
 /// words already in it. A word longer than every cap still gets its own cue:
 /// a cue is never split mid-word.
+///
+/// A Chinese cue is cut by characters instead: its first word is a single
+/// ideograph, so the cue it opens holds at most [`MAX_WORDS_ZH`] words and
+/// [`MAX_CHARS_ZH`] characters, joined with no spaces (see [`join_words`]).
 pub fn words_to_cues(words: &[Word]) -> Vec<Cue> {
     if words.is_empty() {
         return Vec::new();
@@ -205,21 +267,25 @@ pub fn words_to_cues(words: &[Word]) -> Vec<Cue> {
     let mut cur: Vec<usize> = vec![0];
     for i in 1..words.len() {
         let prev = &words[*cur.last().expect("a word is in the cue")];
-        let text: String = cur
-            .iter()
-            .map(|&j| words[j].text.as_str())
-            .chain(std::iter::once(words[i].text.as_str()))
-            .collect::<Vec<_>>()
-            .join(" ");
+        // A Chinese cue is cut by characters, not words: its first word is
+        // a single ideograph, so the cue it opens is a Chinese one.
+        let cjk = words[cur[0]].text.chars().next().is_some_and(is_cjk);
+        let max_words = if cjk { MAX_WORDS_ZH } else { MAX_WORDS };
+        let max_chars = if cjk { MAX_CHARS_ZH } else { MAX_CHARS };
+        let text = join_words(
+            cur.iter()
+                .map(|&j| words[j].text.as_str())
+                .chain(std::iter::once(words[i].text.as_str())),
+        );
         let span = words[i].end - words[cur[0]].start;
         let gap = words[i].start - prev.end;
         let ends_sentence = prev
             .text
             .chars()
             .last()
-            .is_some_and(|c| matches!(c, '.' | '!' | '?' | '…'));
-        if cur.len() >= MAX_WORDS
-            || text.chars().count() > MAX_CHARS
+            .is_some_and(|c| matches!(c, '.' | '!' | '?' | '…' | '。' | '！' | '？'));
+        if cur.len() >= max_words
+            || text.chars().count() > max_chars
             || span > MAX_SPAN
             || gap > MAX_GAP
             || ends_sentence
@@ -237,10 +303,150 @@ pub fn words_to_cues(words: &[Word]) -> Vec<Cue> {
         .map(|run| Cue {
             start: words[run[0]].start,
             end: words[*run.last().expect("a word is in the cue")].end,
-            text: run.iter().map(|&j| words[j].text.as_str()).collect::<Vec<_>>().join(" "),
+            text: join_words(run.iter().map(|&j| words[j].text.as_str())),
             words: run.iter().map(|&j| words[j].clone()).collect(),
         })
         .collect()
+}
+
+/// Phrases whisper hears wrong on Tai's voice, and what Tai actually said.
+/// Applied to a run's segments after transcription, before the cues are cut
+/// (see [`correct_segments`]).
+///
+/// Each entry is a phrase: the words whisper heard, and the words Tai said.
+/// Matching is case-insensitive and word by word, so "xe" on its own (a
+/// motorbike) is never rewritten - only "xe cho" (share with) is. The two
+/// sides need not have the same word count; a correction that changes the
+/// count takes an even share of the span's time, the way untimed words do.
+/// Approved by Tai 2026-11-21 (v1: these four).
+const CORRECTIONS: &[(&str, &str)] = &[
+    ("xe cho", "share cho"),
+    ("thay thế cấp", "thay thế Capcut"),
+    ("report tên là", "repo tên là"),
+    ("sự diện", "sĩ diện"),
+];
+
+/// Rewrites a run's words where whisper heard a phrase wrong (see
+/// [`CORRECTIONS`]): the words' texts change, their timings do not. A
+/// correction that changes the word count takes an even share of the span's
+/// time. Returns true when anything changed. Matching is case-insensitive;
+/// the replacement keeps the table's own capitalisation ("Capcut").
+pub fn correct_words(words: &mut Vec<Word>) -> bool {
+    // (misheard words, lowercased for matching; correct words, as written),
+    // longest misheard phrase first so it wins over a shorter prefix of it.
+    let mut table: Vec<(Vec<String>, Vec<String>)> = CORRECTIONS
+        .iter()
+        .map(|&(from, to)| {
+            (
+                from.split_whitespace().map(str::to_lowercase).collect(),
+                to.split_whitespace().map(ToOwned::to_owned).collect(),
+            )
+        })
+        .collect();
+    table.sort_by_key(|(from, _)| std::cmp::Reverse(from.len()));
+
+    let mut changed = false;
+    let mut i = 0;
+    while i < words.len() {
+        let mut hit: Option<(usize, Vec<String>)> = None;
+        for (from, to) in &table {
+            if i + from.len() > words.len() {
+                continue;
+            }
+            let matches = words[i..i + from.len()]
+                .iter()
+                .zip(from.iter())
+                .all(|(word, want)| word.text.to_lowercase() == *want);
+            if matches {
+                hit = Some((from.len(), to.clone()));
+                break;
+            }
+        }
+        let Some((from_len, to_words)) = hit else {
+            i += 1;
+            continue;
+        };
+        let to_len = to_words.len();
+        // The span's time: first matched word's start to last matched
+        // word's end.
+        let start = words[i].start;
+        let end = words[i + from_len - 1].end;
+        if to_len == from_len {
+            // Same count: rewrite in place, timings untouched.
+            for (j, text) in to_words.into_iter().enumerate() {
+                words[i + j].text = text;
+            }
+        } else {
+            // A different count: an even share of the span, the way
+            // untimed words are timed.
+            let step = (end - start) / to_len as f64;
+            let replacement: Vec<Word> = to_words
+                .into_iter()
+                .enumerate()
+                .map(|(j, text)| Word {
+                    start: start + step * j as f64,
+                    end: start + step * (j + 1) as f64,
+                    text,
+                })
+                .collect();
+            words.splice(i..i + from_len, replacement);
+        }
+        changed = true;
+        // Skip past the replacement, so corrected words are never re-matched.
+        i += to_len;
+    }
+    changed
+}
+
+/// Rewrites a run's segments where whisper heard a phrase wrong (see
+/// [`CORRECTIONS`]): the words' texts change, their timings do not, and a
+/// segment whose words changed gets its text rebuilt from them, so the
+/// transcript lines (which read the text) and the cues (which read the
+/// words) agree. A segment with nothing to correct is left untouched.
+pub fn correct_segments(segments: &mut [Segment]) {
+    for segment in segments {
+        if correct_words(&mut segment.words) {
+            // Vietnamese is space-separated and the table is Vietnamese
+            // and English loanwords, so a single-space join is the text.
+            segment.text = segment
+                .words
+                .iter()
+                .map(|word| word.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+    }
+}
+
+/// Words joined as a cue reads them: single spaces between words of a
+/// spaced script, and no space where an ideograph meets its neighbour -
+/// a Chinese line has no spaces at all. A space goes in between two word
+/// characters when either side is not a character that joins without one,
+/// so "hello world", "Hello 你好" and "你好 world" all read with a space,
+/// while "你好", "你好。" and "2024年" read without one.
+fn join_words<'a>(words: impl Iterator<Item = &'a str>) -> String {
+    let mut out = String::new();
+    let mut prev_last: Option<char> = None;
+    for word in words {
+        if let (Some(last), Some(first)) = (prev_last, word.chars().next()) {
+            if last.is_alphanumeric()
+                && first.is_alphanumeric()
+                && (!joins_without_space(last) || !joins_without_space(first))
+            {
+                out.push(' ');
+            }
+        }
+        out.push_str(word);
+        prev_last = word.chars().last();
+    }
+    out
+}
+
+/// Whether a character joins to its neighbour without a space: a CJK
+/// ideograph, CJK punctuation, or a digit (Chinese writes "2024年" with
+/// no space). Used by [`join_words`] only.
+fn joins_without_space(c: char) -> bool {
+    is_cjk(c) || matches!(c as u32, 0x3000..=0x303F | 0xFF00..=0xFFEF) || c.is_ascii_digit()
 }
 
 #[cfg(test)]
@@ -540,5 +746,217 @@ mod tests {
                 words: vec![word("only", 0.0, 0.4)],
             }]
         );
+    }
+
+    #[test]
+    fn chinese_tokens_are_one_word_per_character() {
+        assert_eq!(
+            words_from_tokens(
+                tokens(&[("你", 0, 30), ("好", 30, 60), ("世", 60, 90), ("界", 90, 120)]),
+                0.0,
+                1.2
+            ),
+            vec![
+                word("你", 0.0, 0.3),
+                word("好", 0.3, 0.6),
+                word("世", 0.6, 0.9),
+                word("界", 0.9, 1.2),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_two_character_token_splits_evenly() {
+        assert_eq!(
+            words_from_tokens(tokens(&[("中国", 0, 60), ("人", 60, 90)]), 0.0, 0.9),
+            vec![word("中", 0.0, 0.3), word("国", 0.3, 0.6), word("人", 0.6, 0.9)]
+        );
+    }
+
+    #[test]
+    fn chinese_punctuation_sticks_to_the_character_before_it() {
+        assert_eq!(
+            words_from_tokens(
+                tokens(&[("你", 0, 30), ("好", 30, 60), ("！", 60, 90), ("世", 90, 120)]),
+                0.0,
+                1.2
+            ),
+            vec![word("你", 0.0, 0.3), word("好！", 0.3, 0.9), word("世", 0.9, 1.2)]
+        );
+    }
+
+    #[test]
+    fn chinese_cues_hold_ten_characters_without_spaces() {
+        // Ten characters a second: fast enough that the one-second target
+        // does not break the cue first, so the ten-character cap is what
+        // cuts it.
+        let words: Vec<Word> = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "甲", "乙"]
+            .iter()
+            .enumerate()
+            .map(|(i, text)| word(text, i as f64 * 0.1, (i + 1) as f64 * 0.1))
+            .collect();
+        assert_cues_eq(
+            &words_to_cues(&words),
+            &[
+                Cue {
+                    start: 0.0,
+                    end: 1.0,
+                    text: "一二三四五六七八九十".to_owned(),
+                    words: words[..10].to_vec(),
+                },
+                Cue {
+                    start: 1.0,
+                    end: 1.2,
+                    text: "甲乙".to_owned(),
+                    words: words[10..].to_vec(),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn mixed_chinese_and_english_words_join_with_spaces_only_where_needed() {
+        let words = vec![
+            word("Hello", 0.0, 0.3),
+            word("你", 0.3, 0.45),
+            word("好", 0.45, 0.6),
+        ];
+        assert_eq!(words_to_cues(&words)[0].text, "Hello 你好");
+        let words = vec![
+            word("你", 0.0, 0.3),
+            word("好", 0.3, 0.45),
+            word("world", 0.45, 0.75),
+        ];
+        assert_eq!(words_to_cues(&words)[0].text, "你好 world");
+        let words = vec![word("你", 0.0, 0.15), word("好", 0.15, 0.3), word("。", 0.3, 0.4)];
+        assert_eq!(words_to_cues(&words)[0].text, "你好。");
+    }
+
+    #[test]
+    fn a_chinese_sentence_end_breaks_the_cue() {
+        let words = vec![
+            word("你", 0.0, 0.15),
+            word("好", 0.15, 0.3),
+            word("。", 0.3, 0.4),
+            word("再", 0.4, 0.55),
+            word("见", 0.55, 0.7),
+        ];
+        assert_cues_eq(
+            &words_to_cues(&words),
+            &[
+                Cue {
+                    start: 0.0,
+                    end: 0.4,
+                    text: "你好。".to_owned(),
+                    words: words[..3].to_vec(),
+                },
+                Cue {
+                    start: 0.4,
+                    end: 0.7,
+                    text: "再见".to_owned(),
+                    words: words[3..].to_vec(),
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn corrections_rewrite_all_four_phrases() {
+        let mut words = vec![
+            word("mình", 0.0, 0.3),
+            word("xe", 0.3, 0.5),
+            word("cho", 0.5, 0.7),
+            word("mọi", 0.7, 0.9),
+            word("người", 0.9, 1.2),
+            word("thay", 1.2, 1.4),
+            word("thế", 1.4, 1.6),
+            word("cấp", 1.6, 1.8),
+            word("report", 1.8, 2.1),
+            word("tên", 2.1, 2.3),
+            word("là", 2.3, 2.5),
+            word("sự", 2.5, 2.7),
+            word("diện", 2.7, 3.0),
+        ];
+        assert!(correct_words(&mut words));
+        let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            vec![
+                "mình", "share", "cho", "mọi", "người",
+                "thay", "thế", "Capcut",
+                "repo", "tên", "là",
+                "sĩ", "diện",
+            ]
+        );
+        // Timings untouched: the corrected words keep their slots.
+        assert!((words[1].start - 0.3).abs() < 1e-9 && (words[1].end - 0.5).abs() < 1e-9);
+        assert!((words[7].start - 1.6).abs() < 1e-9 && (words[7].end - 1.8).abs() < 1e-9);
+        assert!((words[8].start - 1.8).abs() < 1e-9 && (words[8].end - 2.1).abs() < 1e-9);
+        assert!((words[11].start - 2.5).abs() < 1e-9 && (words[11].end - 2.7).abs() < 1e-9);
+    }
+
+    #[test]
+    fn corrections_leave_lone_words_alone() {
+        // "xe" (a motorbike), "cấp" (a grade), "report" (a report) on their
+        // own are real words: only the full phrases are rewritten.
+        let mut words = vec![
+            word("đi", 0.0, 0.2),
+            word("xe", 0.2, 0.4),
+            word("máy", 0.4, 0.7),
+            word("lên", 0.7, 0.9),
+            word("cấp", 0.9, 1.1),
+            word("hai", 1.1, 1.3),
+            word("đọc", 1.3, 1.5),
+            word("report", 1.5, 1.8),
+            word("này", 1.8, 2.0),
+        ];
+        assert!(!correct_words(&mut words));
+        let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            vec!["đi", "xe", "máy", "lên", "cấp", "hai", "đọc", "report", "này"]
+        );
+    }
+
+    #[test]
+    fn corrections_match_case_insensitively() {
+        let mut words = vec![word("Xe", 0.0, 0.2), word("Cho", 0.2, 0.4)];
+        assert!(correct_words(&mut words));
+        assert_eq!(words[0].text, "share");
+        assert_eq!(words[1].text, "cho");
+    }
+
+    #[test]
+    fn correct_segments_rebuilds_text_only_when_changed() {
+        let mut segments = vec![
+            Segment {
+                start: 0.0,
+                end: 2.0,
+                text: "mình xe cho mọi người".to_owned(),
+                words: vec![
+                    word("mình", 0.0, 0.3),
+                    word("xe", 0.3, 0.5),
+                    word("cho", 0.5, 0.7),
+                    word("mọi", 0.7, 0.9),
+                    word("người", 0.9, 1.2),
+                ],
+            },
+            Segment {
+                start: 2.0,
+                end: 3.0,
+                text: "đi xe máy".to_owned(),
+                words: vec![
+                    word("đi", 2.0, 2.2),
+                    word("xe", 2.2, 2.5),
+                    word("máy", 2.5, 3.0),
+                ],
+            },
+        ];
+        correct_segments(&mut segments);
+        assert_eq!(segments[0].text, "mình share cho mọi người");
+        assert_eq!(segments[0].words[1].text, "share");
+        // Untouched: text byte-identical, words unchanged.
+        assert_eq!(segments[1].text, "đi xe máy");
+        assert_eq!(segments[1].words[1].text, "xe");
     }
 }

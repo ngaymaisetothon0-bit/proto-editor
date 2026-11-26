@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-dubnium"
+name = "Dip to Dubnium"
+kind = "transition"
+category = "Basic"
+order = 140
+description = "The cut dips through dubnium, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

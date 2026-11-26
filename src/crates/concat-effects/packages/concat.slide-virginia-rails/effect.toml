@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-virginia-rails"
+name = "Slide Virginia Rails"
+kind = "transition"
+category = "Slide"
+order = 421
+description = "The new shot slides in virginia rails by virginia rails, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

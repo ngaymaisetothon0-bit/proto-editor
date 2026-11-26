@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.whirl-sink-elastic-in"
+name = "Whirl Sink Elastic In"
+kind = "effect"
+category = "Motion"
+order = 2249
+description = "The clip whirls, sinks and stretches in, spinning two full turns while its scale stretches to normal and it settles down into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-mynas"
+name = "Slide Mynas"
+kind = "transition"
+category = "Slide"
+order = 262
+description = "The new shot slides in mynas by mynas, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-throated-sparrow"
+name = "Slide White-throated Sparrow"
+kind = "transition"
+category = "Slide"
+order = 732
+description = "The new shot slides in white-throated sparrow by white-throated sparrow, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

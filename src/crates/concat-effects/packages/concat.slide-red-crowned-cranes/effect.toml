@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-red-crowned-cranes"
+name = "Slide Red-crowned Cranes"
+kind = "transition"
+category = "Slide"
+order = 327
+description = "The new shot slides in red-crowned cranes by red-crowned cranes, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

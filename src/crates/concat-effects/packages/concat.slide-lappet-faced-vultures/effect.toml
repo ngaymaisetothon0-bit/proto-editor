@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-lappet-faced-vultures"
+name = "Slide Lappet-faced Vultures"
+kind = "transition"
+category = "Slide"
+order = 487
+description = "The new shot slides in lappet-faced vultures by lappet-faced vultures, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

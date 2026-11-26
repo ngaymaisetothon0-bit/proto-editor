@@ -42,6 +42,9 @@ pub enum StartMsg {
     Create,
     /// Open a project that already exists, picked from disk.
     Open,
+    /// From template: open the most recent project still there, or a
+    /// blank one, and turn the library to its Templates page.
+    FromTemplate,
     /// The folder the Open picker answered with.
     OpenChosen(PathBuf),
     OpenRecent(String),
@@ -295,6 +298,46 @@ impl StartPane {
             StartMsg::FolderChosen(folder) => self.location = folder,
             StartMsg::Create => self.create(studio),
             StartMsg::Open => self.open(),
+            StartMsg::FromTemplate => {
+                // The most recent project that is still there; a
+                // blank one when none is, made the way the create
+                // sheet makes one.
+                let recent = studio
+                    .recents
+                    .iter()
+                    .find(|recent| recent.present)
+                    .map(|recent| recent.info.path.clone());
+                let opened = match recent {
+                    Some(path) => projects::open(&path)
+                        .and_then(|info| studio.open_project(info))
+                        .map_err(|error| studio.notify(&error, true))
+                        .is_ok(),
+                    None => false,
+                };
+                if !opened {
+                    if self.location.trim().is_empty() {
+                        studio.notify(&t("start.chooseWhereProjectFolder"), true);
+                        return;
+                    }
+                    let name = self.free_untitled();
+                    let (width, height) = self.frame();
+                    let (num, den) = self.rate();
+                    match projects::create(&self.location, &name, width, height, num, den)
+                        .and_then(|info| studio.open_project(info))
+                    {
+                        Ok(()) => {
+                            studio.prefs.last_project_location =
+                                Some(self.location.clone());
+                            studio.prefs.save(&studio.host.dirs);
+                        }
+                        Err(error) => {
+                            studio.notify(&error, true);
+                            return;
+                        }
+                    }
+                }
+                studio.templates_jump += 1;
+            }
             StartMsg::OpenChosen(folder) => Self::open_chosen(&folder, studio),
             // Both of the grid's verbs report through the toast, as Open
             // does: the sheet is down while a card is pressed, and a notice

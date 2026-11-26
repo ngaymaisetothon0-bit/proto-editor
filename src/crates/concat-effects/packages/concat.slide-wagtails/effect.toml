@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-wagtails"
+name = "Slide Wagtails"
+kind = "transition"
+category = "Slide"
+order = 125
+description = "The new shot slides in wagtail by wagtail, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

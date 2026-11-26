@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-caracaras"
+name = "Slide Caracaras"
+kind = "transition"
+category = "Slide"
+order = 180
+description = "The new shot slides in caracara by caracara, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.sink-drift-in"
+name = "Sink Drift In"
+kind = "effect"
+category = "Motion"
+order = 721
+description = "The clip sinks and drifts in, sliding diagonally from a corner while it settles down into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

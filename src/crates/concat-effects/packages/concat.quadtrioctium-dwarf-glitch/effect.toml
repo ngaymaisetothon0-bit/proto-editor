@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.quadtrioctium-dwarf-glitch"
+name = "Quadtrioctium Dwarf Glitch"
+kind = "transition"
+category = "Glitch"
+order = 511
+description = "A quadtrioctium dwarf shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -612,3 +612,175 @@ mod mask_upgrade_tests {
         );
     }
 }
+
+/// Timing diagnostic for the AutoSub apply run: 44 cues through the same
+/// commands `CaptionsPane::apply_cues` sends, one `apply_within` each.
+/// Ignored: it prints timings rather than asserting them, and the numbers
+/// only mean anything on the machine that runs them. Run it on the PC with:
+///   cargo test -p concat-project -- --ignored apply_cues_loop_timing --nocapture
+/// If the editor side is fast here, the freeze lives above it, in
+/// `Studio::after_change` (sync_audio's flatten, the monitor request, the
+/// cutout/stabilizer/region ensures) - time those next, not this.
+#[cfg(test)]
+mod apply_cues_timing_tests {
+    use super::*;
+    use crate::commands::{ClipPatch, NewMedia};
+    use crate::model::{AppliedFilter, KeyEase, KeyProperty, MediaKind, TextStyle};
+
+    #[test]
+    #[ignore = "timing diagnostic: prints per-command costs, run with --nocapture"]
+    fn apply_cues_loop_timing() {
+        use std::time::{Duration, Instant};
+        let mut editor = Editor::new();
+        let media_id = editor
+            .apply(Command::AddMedia {
+                item: NewMedia {
+                    path: "/footage/video47s.mp4".to_owned(),
+                    name: "video47s.mp4".to_owned(),
+                    duration: Some(47.0),
+                    kind: MediaKind::Video,
+                    width: Some(1920),
+                    height: Some(1080),
+                    frame_rate: Some(30.0),
+                    frame_rate_fraction: Some("30/1".to_owned()),
+                    video_codec: Some("h264".to_owned()),
+                    audio_codec: Some("aac".to_owned()),
+                    has_audio: true,
+                    audio_tracks: Vec::new(),
+                    origin: None,
+                    color_space: Default::default(),
+                },
+            })
+            .expect("adds media")
+            .created_id
+            .expect("mints a media id");
+        let track_id = editor.project().timelines[0].tracks[0].id.clone();
+        editor
+            .apply(Command::AddClip {
+                media_id,
+                track_id,
+                start: 0.0,
+                ripple: false,
+            })
+            .expect("adds the video clip");
+
+        // Reference: what a bare project clone costs, so the loop's own
+        // numbers have something to stand next to.
+        let t0 = Instant::now();
+        for _ in 0..264 {
+            let _ = editor.project().clone();
+        }
+        let clone_each = t0.elapsed() / 264;
+
+        let mut add = Duration::ZERO;
+        let mut keys = Duration::ZERO;
+        let mut update = Duration::ZERO;
+        let mut slowest = (Duration::ZERO, "");
+        let mut landed = 0;
+        for cue in 0..44 {
+            let start = 0.5 + cue as f64 * 1.05;
+            let duration = 0.95;
+            let style = TextStyle {
+                content: format!("cue {cue} words here"),
+                font_family: "Hanken Grotesk".to_owned(),
+                font_size: 0.04,
+                font_weight: 600.0,
+                ..TextStyle::default()
+            };
+            let t0 = Instant::now();
+            let id = editor
+                .apply_within(
+                    Some("autosub"),
+                    Command::AddTextClip {
+                        track_id: None,
+                        above: true,
+                        start,
+                        style: Some(style),
+                        duration: Some(duration),
+                        offset_y: Some(0.35),
+                        effects: None,
+                    },
+                )
+                .expect("adds the cue clip")
+                .created_id
+                .expect("mints a clip id");
+            let took = t0.elapsed();
+            add += took;
+            if took > slowest.0 {
+                slowest = (took, "AddTextClip");
+            }
+            // Pop: scale 0.6 -> 1 and opacity 0 -> 1, as animation_keys does.
+            let pop_at = (0.5 / duration).min(1.0);
+            for (property, at, value, ease) in [
+                (KeyProperty::Scale, 0.0, 0.6, KeyEase::LINEAR),
+                (KeyProperty::Scale, pop_at, 1.0, KeyEase::OUT),
+                (KeyProperty::Opacity, 0.0, 0.0, KeyEase::LINEAR),
+                (KeyProperty::Opacity, pop_at, 1.0, KeyEase::OUT),
+            ] {
+                let t0 = Instant::now();
+                editor
+                    .apply_within(
+                        Some("autosub"),
+                        Command::SetClipKey {
+                            clip_id: id.clone(),
+                            property,
+                            at,
+                            value,
+                            ease,
+                        },
+                    )
+                    .expect("keys the cue clip");
+                let took = t0.elapsed();
+                keys += took;
+                if took > slowest.0 {
+                    slowest = (took, "SetClipKey");
+                }
+            }
+            let mut filter = AppliedFilter::new("concat.karaoke-highlight");
+            filter.params.insert("words".into(), 3.0);
+            filter.params.insert("boundary1".into(), 0.3333);
+            filter.params.insert("boundary2".into(), 0.6667);
+            filter.params.insert("important".into(), 1.0);
+            let t0 = Instant::now();
+            editor
+                .apply_within(
+                    Some("autosub"),
+                    Command::UpdateClip {
+                        clip_id: id.clone(),
+                        patch: ClipPatch {
+                            video_effects: Some(vec![filter]),
+                            ..ClipPatch::default()
+                        },
+                    },
+                )
+                .expect("karaokes the cue clip");
+            let took = t0.elapsed();
+            update += took;
+            if took > slowest.0 {
+                slowest = (took, "UpdateClip");
+            }
+            landed += 1;
+        }
+        let texts = editor
+            .project()
+            .timelines[0]
+            .clips
+            .iter()
+            .filter(|clip| clip.kind == crate::model::ClipKind::Text)
+            .count();
+        assert_eq!(landed, 44);
+        assert_eq!(texts, 44, "all cues land as text clips");
+        eprintln!(
+            "apply-cues loop: 44 cues, 264 calls in {:?} total \
+             (AddTextClip {:?}, SetClipKey x4 {:?}, UpdateClip {:?}); \
+             slowest single call {:?} ({}); bare project clone {:?} each",
+            add + keys + update,
+            add,
+            keys,
+            update,
+            slowest.0,
+            slowest.1,
+            clone_each,
+        );
+    }
+}

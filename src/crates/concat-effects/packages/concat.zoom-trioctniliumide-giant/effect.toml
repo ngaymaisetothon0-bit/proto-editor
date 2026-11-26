@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-trioctniliumide-giant"
+name = "Zoom Trioctniliumide Giant"
+kind = "transition"
+category = "Zoom"
+order = 633
+description = "The camera zooms and trioctniliumide giants into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

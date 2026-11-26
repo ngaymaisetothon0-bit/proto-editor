@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-gnatcatchers"
+name = "Slide Gnatcatchers"
+kind = "transition"
+category = "Slide"
+order = 237
+description = "The new shot slides in gnatcatchers by gnatcatchers, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-palladium"
+name = "Dip to Palladium"
+kind = "transition"
+category = "Basic"
+order = 109
+description = "The cut dips through palladium, like a soft flash of metal."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

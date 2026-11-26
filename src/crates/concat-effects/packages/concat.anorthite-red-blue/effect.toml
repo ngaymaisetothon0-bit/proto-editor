@@ -1,0 +1,32 @@
+format = 2
+
+[effect]
+id = "concat.anorthite-red-blue"
+name = "Anorthite Red Blue"
+kind = "filter"
+category = "Color"
+order = 335
+intensity = "tone"
+description = "Anorthite red blue: vivid, rich and precious, a gem colour."
+
+[[param]]
+key = "tone"
+label = "Tone"
+min = 0
+max = 100
+default = 70
+step = 1
+unit = "%"
+
+[[param]]
+key = "gem"
+label = "Gem"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

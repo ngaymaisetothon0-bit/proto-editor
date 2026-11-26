@@ -28,6 +28,11 @@ use crate::{MASK_RATE, Mask, strokes};
 /// rather than as the wrong frame.
 const REACH_MS: u64 = 2500 / MASK_RATE as u64;
 
+/// How many steps a blend between two analysed masks is cut into: sixty
+/// a second of blend, so a frame at any common rate lands on its own step
+/// and the resolved cache stays bounded.
+const BLEND_STEPS: u32 = 60;
+
 /// How many decoded masks and how many resolved ones stay in memory. A
 /// mask is 64 KB; both together stay under forty megabytes.
 const CACHED: usize = 300;
@@ -170,6 +175,30 @@ impl MaskStore {
             .filter(|&at| at.abs_diff(wanted) <= REACH_MS)
     }
 
+    /// The two analysed instants bracketing `seconds`, and the blend
+    /// between them in sixtieths, or `None` when the instant sits on or
+    /// past an end of the analysed range, or a single mask answers for
+    /// every instant. The caller blends the pair; the ends themselves
+    /// answer alone, through `nearest_millis`.
+    fn bracket_millis(&self, seconds: f64) -> Option<(u64, u64, u32)> {
+        if self.times.len() < 2 {
+            return None;
+        }
+        let wanted = (seconds.max(0.0) * 1000.0).round() as u64;
+        let index = self.times.partition_point(|&at| at < wanted);
+        let after = self.times.get(index).copied()?;
+        let before = index
+            .checked_sub(1)
+            .and_then(|i| self.times.get(i).copied())?;
+        if after == before {
+            return None;
+        }
+        let step = (((wanted - before) as f32 / (after - before) as f32)
+            * BLEND_STEPS as f32)
+            .round() as u32;
+        Some((before, after, step.min(BLEND_STEPS)))
+    }
+
     /// The model's mask nearest `seconds`, decoded, or `None` when that
     /// instant is not analysed yet or its file cannot be read.
     pub fn mask_at(&self, seconds: f64) -> Option<Arc<Mask>> {
@@ -185,7 +214,16 @@ impl MaskStore {
     /// `aspect` is the source's width over its height, for round brushes.
     pub fn resolved(&self, seconds: f64, cutout: &Cutout, aspect: f32) -> Option<Arc<Mask>> {
         let millis = self.nearest_millis(seconds)?;
-        let file = mask_file(&self.dir, millis);
+        // The pair to blend, when the instant falls between two analysed
+        // ones; the nearest mask alone otherwise.
+        let (file, other, blend) = match self.bracket_millis(seconds) {
+            Some((before, after, step)) => (
+                mask_file(&self.dir, before),
+                Some(mask_file(&self.dir, after)),
+                step,
+            ),
+            None => (mask_file(&self.dir, millis), None, 0),
+        };
         // The smart strokes' regions, opened once for the key and the
         // painting both: what is there changes as the brush model works
         // its way along the clip.
@@ -206,6 +244,8 @@ impl MaskStore {
         };
         let key = ResolvedKey {
             file: file.clone(),
+            other: other.clone(),
+            blend,
             settings: settings_key(cutout, aspect, &region_stores, millis),
         };
         if let Some(hit) = resolved_cache()
@@ -215,7 +255,23 @@ impl MaskStore {
         {
             return Some(hit);
         }
-        let auto = load(&file)?;
+        // The model's mask: the two analysed masks around the instant,
+        // blended by how far between them it lies, so the cutout moves
+        // with the footage instead of stepping every hundred milliseconds.
+        // When there is no pair to blend, a side found nothing, or a mask
+        // cannot be read, the nearest mask alone answers, as before.
+        let auto = match &other {
+            Some(other_file) => match (load(&file), load(other_file)) {
+                (Some(first), Some(second)) if !first.is_blank() && !second.is_blank() => {
+                    match first.blended(&second, blend as f32 / BLEND_STEPS as f32) {
+                        Some(blended) => Arc::new(blended),
+                        None => load(&mask_file(&self.dir, millis))?,
+                    }
+                }
+                _ => load(&mask_file(&self.dir, millis))?,
+            },
+            None => load(&file)?,
+        };
         let corrected = cutout.mode == CutoutMode::Custom && !cutout.strokes.is_empty();
         if !corrected && auto.is_blank() {
             return None;
@@ -331,6 +387,10 @@ fn settings_key(
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct ResolvedKey {
     file: PathBuf,
+    /// The mask after it when the answer blends two, and the blend's step
+    /// of sixty; `None` and `0` when it does not blend.
+    other: Option<PathBuf>,
+    blend: u32,
     settings: u64,
 }
 
@@ -520,6 +580,52 @@ mod tests {
             store.resolved(0.0, &painted, 1.0).map(|m| m.at(8, 8)),
             Some(255)
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_resolved_mask_blends_the_two_masks_around_the_instant() {
+        let dir = scratch("blend");
+        let mut store = MaskStore::open(&dir);
+        store.put(0, &Mask::filled(16, 16, 100)).expect("writes");
+        store.put(100, &Mask::filled(16, 16, 200)).expect("writes");
+        store.put(200, &Mask::filled(16, 16, 200)).expect("writes");
+        let plain = Cutout::auto();
+        assert_eq!(
+            store.resolved(0.0, &plain, 1.0).map(|m| m.at(8, 8)),
+            Some(100)
+        );
+        assert_eq!(
+            store.resolved(0.05, &plain, 1.0).map(|m| m.at(8, 8)),
+            Some(150)
+        );
+        assert_eq!(
+            store.resolved(0.1, &plain, 1.0).map(|m| m.at(8, 8)),
+            Some(200)
+        );
+        // Past the last mask the nearest one answers alone, as before.
+        assert_eq!(
+            store.resolved(0.25, &plain, 1.0).map(|m| m.at(8, 8)),
+            Some(200)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_blend_with_a_blank_side_falls_back_to_the_nearest_mask() {
+        let dir = scratch("blend-blank");
+        let mut store = MaskStore::open(&dir);
+        store.put(0, &Mask::filled(16, 16, 200)).expect("writes");
+        store.put(100, &Mask::filled(16, 16, 0)).expect("writes");
+        let plain = Cutout::auto();
+        // Halfway between a subject and nothing found: the nearest mask
+        // alone, not a ghost of the subject fading out.
+        assert_eq!(
+            store.resolved(0.05, &plain, 1.0).map(|m| m.at(8, 8)),
+            Some(200)
+        );
+        // At the blank mask itself there is nothing to keep.
+        assert!(store.resolved(0.1, &plain, 1.0).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

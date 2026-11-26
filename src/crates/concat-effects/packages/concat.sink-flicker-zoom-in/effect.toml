@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.sink-flicker-zoom-in"
+name = "Sink Flicker Zoom In"
+kind = "effect"
+category = "Motion"
+order = 931
+description = "The clip sinks, flickers and zooms in, its brightness stuttering as it grows to full size and settles down into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

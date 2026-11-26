@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-triquadbium-dwarf"
+name = "Zoom Triquadbium Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 568
+description = "The camera zooms and triquadbium dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

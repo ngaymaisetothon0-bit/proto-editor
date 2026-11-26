@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.flip-wipe-zoom-in"
+name = "Flip Wipe Zoom In"
+kind = "effect"
+category = "Motion"
+order = 1528
+description = "The clip flips, wipes and zooms in, turning like a card as it reveals left to right and grows to full size over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"
