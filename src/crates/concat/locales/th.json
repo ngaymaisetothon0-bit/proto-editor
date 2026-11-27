@@ -53,6 +53,7 @@
   "captions.transcriptOutdated": "The source clip changed or is no longer on the timeline. Transcribe it again.",
   "captions.transcriptSpeedCurveUnsupported": "Transcript editing currently needs a constant-speed video clip.",
   "captions.transcriptVideoRequired": "Choose a video clip with sound to edit by transcript.",
+  "captions.translateSkippedUnsupported": "Translation skipped: the audio is not in English or Chinese. Translation supports English to Vietnamese and Chinese to Vietnamese, so these captions stay in the original language.",
   "captions.translateTo": "Translate to",
   "captions.typeWordsPutScreen": "พิมพ์ข้อความที่จะแสดงบนจอ…",
   "captions.willRemove": "Remove",

@@ -53,6 +53,7 @@
   "captions.transcriptOutdated": "Clip nguồn đã thay đổi hoặc không còn trên timeline. Hãy chép lời lại.",
   "captions.transcriptSpeedCurveUnsupported": "Dựng theo transcript hiện cần video có tốc độ phát cố định.",
   "captions.transcriptVideoRequired": "Hãy chọn một clip video có âm thanh để dựng theo transcript.",
+  "captions.translateSkippedUnsupported": "Đã bỏ qua bước dịch: âm thanh không phải tiếng Anh hay tiếng Trung. Dịch hỗ trợ từ English và tiếng Trung sang Tiếng Việt nên phụ đề giữ nguyên ngôn ngữ gốc.",
   "captions.translateTo": "Dịch sang",
   "captions.typeWordsPutScreen": "Nhập các từ muốn hiển thị trên màn hình…",
   "captions.willRemove": "Sẽ xóa",

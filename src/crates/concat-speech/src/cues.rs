@@ -1,46 +1,41 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer and Concat contributors
 
-//! Words into short caption cues, for AutoSub.
+//! Words into caption cues, for AutoSub: one cue is one sentence, the way
+//! CapCut shows it - a full sentence, at most two lines, never split
+//! mid-sentence unless it runs past the line cap.
 //!
 //! Both functions are pure, so they are tested here without whisper: the
 //! token walk lives in [`crate::transcribe`], which hands over plain
 //! (text, t0, t1) triples, and the splitter takes finished [`Word`]s.
 //!
-//! A cue is what one title clip shows: a few words, short enough to read at
-//! a glance and gone before the next idea starts - the TikTok caption shape
-//! from the captions skill (1-3 words a line, about a second a cue, never
-//! still for more than two seconds, never split mid-word).
+//! A cue is what one title clip shows: a sentence, short enough to read at
+//! a glance and gone before the next idea starts - never still for more
+//! than two seconds, never split mid-word, and split at a comma or clause
+//! break when a sentence runs past two lines.
 
 use serde::Serialize;
 
 use crate::transcribe::{Segment, Word};
 
-/// Most words a cue holds: three, so a line stays readable at a glance.
-const MAX_WORDS: usize = 3;
 /// Most characters a cue holds, counted in characters (not bytes - Vietnamese
 /// is multi-byte): about what two lines of broadcast subtitle hold, the same
-/// cap the captions sheet wraps at.
+/// cap the captions sheet wraps at. A sentence longer than this is split at
+/// a comma or clause break, not mid-word.
 const MAX_CHARS: usize = 42;
-/// Longest a cue may run, in seconds: past this a line has hung long enough
-/// to feel still, even with karaoke moving inside it.
-const MAX_SPAN: f64 = 2.0;
+/// Longest a cue may run, in seconds: a spoken sentence runs two to four
+/// seconds - the slowest sentence on the 16-second test clip is 3.7 - so
+/// the cap sits at four; past this a sentence is split at a comma or clause
+/// break, not mid-word.
+const MAX_SPAN: f64 = 4.0;
 /// A silence this long between two words is a phrase break, not a pause
 /// inside one.
 const MAX_GAP: f64 = 0.5;
-/// The cue's target length, in seconds: at about three words a second this
-/// still packs the three-word cue (~0.9 s); slow speech breaks earlier.
-/// A single slow word may run past it alone - it is a target, not a cap.
-const SOFT_SPAN: f64 = 1.0;
-/// Most characters a Chinese cue holds: ten, so a line stays readable at a
-/// glance at the caption's size - about what fits on one 9:16 line at the
-/// small size. A Chinese cue's words are single characters (see [`is_cjk`]),
-/// so this is also its word cap: the three-word cap of a spaced script
-/// would cut a Chinese cue after three characters.
-const MAX_CHARS_ZH: usize = 10;
-/// Most words a Chinese cue holds: ten single characters, the same as its
-/// character cap.
-const MAX_WORDS_ZH: usize = 10;
+/// Most characters a Chinese cue holds: twenty, so a sentence stays readable
+/// at a glance at the caption's size - about what fits on two 9:16 lines at
+/// the small size, ten characters a line. A Chinese cue's words are single
+/// characters (see [`is_cjk`]), so this is also its word count.
+const MAX_CHARS_ZH: usize = 20;
 
 /// One short caption line cut from words: what one title clip shows.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -247,66 +242,171 @@ fn split_cjk_words(words: Vec<Word>) -> Vec<Word> {
     out
 }
 
-/// Words into short cues, in time order.
+/// A character that ends a sentence: the full stop, question and
+/// exclamation marks of the Latin scripts, and the Chinese full stop,
+/// question and exclamation marks, plus the ellipsis. A word ending in
+/// one of these ends the sentence it belongs to - and the cue.
+fn is_sentence_end(c: char) -> bool {
+    matches!(c, '.' | '!' | '?' | '…' | '。' | '！' | '？')
+}
+
+/// A character that ends a clause inside a sentence: the comma, semicolon
+/// and colon of the Latin scripts, and the Chinese comma, enumeration
+/// comma, semicolon and colon. A sentence that runs past the line cap is
+/// split after one of these, never mid-clause.
+fn is_clause_break(c: char) -> bool {
+    matches!(c, ',' | ';' | ':' | '，' | '、' | '；' | '：')
+}
+
+/// Whether a word ends with a sentence-ending character.
+fn ends_sentence(word: &Word) -> bool {
+    word.text.chars().last().is_some_and(is_sentence_end)
+}
+
+/// Whether a word ends with a clause-break character.
+fn ends_clause(word: &Word) -> bool {
+    word.text.chars().last().is_some_and(is_clause_break)
+}
+
+/// Words into cues, in time order: one cue is one sentence.
 ///
-/// Greedy: keep adding words while the cue holds at most [`MAX_WORDS`]
-/// words, [`MAX_CHARS`] characters, [`MAX_SPAN`] seconds, and the gap to the
-/// next word stays under [`MAX_GAP`] - and break after a sentence-ending
-/// word, or when the cue would run past the [`SOFT_SPAN`] target with two
-/// words already in it. A word longer than every cap still gets its own cue:
-/// a cue is never split mid-word.
+/// Pass one splits the words into sentences, at the word that ends each
+/// sentence. Pass two cuts each sentence into cues: a sentence that fits
+/// the caps - [`MAX_CHARS`] characters (twenty for a Chinese cue, see
+/// [`MAX_CHARS_ZH`]), [`MAX_SPAN`] seconds, no silence over [`MAX_GAP`]
+/// inside it - is one cue. A sentence that runs past a cap is split after
+/// the last comma or clause break inside the fitting part, so the break
+/// lands where a reader pauses anyway; with no comma in reach it is cut
+/// at the cap, at a word boundary. A word longer than every cap still
+/// gets its own cue: a cue is never split mid-word.
 ///
 /// A Chinese cue is cut by characters instead: its first word is a single
-/// ideograph, so the cue it opens holds at most [`MAX_WORDS_ZH`] words and
-/// [`MAX_CHARS_ZH`] characters, joined with no spaces (see [`join_words`]).
+/// ideograph, so the cue it opens holds at most [`MAX_CHARS_ZH`]
+/// characters, joined with no spaces (see [`join_words`]).
 pub fn words_to_cues(words: &[Word]) -> Vec<Cue> {
     if words.is_empty() {
         return Vec::new();
     }
-    let mut runs: Vec<Vec<usize>> = Vec::new();
-    let mut cur: Vec<usize> = vec![0];
-    for i in 1..words.len() {
-        let prev = &words[*cur.last().expect("a word is in the cue")];
-        // A Chinese cue is cut by characters, not words: its first word is
-        // a single ideograph, so the cue it opens is a Chinese one.
-        let cjk = words[cur[0]].text.chars().next().is_some_and(is_cjk);
-        let max_words = if cjk { MAX_WORDS_ZH } else { MAX_WORDS };
-        let max_chars = if cjk { MAX_CHARS_ZH } else { MAX_CHARS };
-        let text = join_words(
-            cur.iter()
-                .map(|&j| words[j].text.as_str())
-                .chain(std::iter::once(words[i].text.as_str())),
-        );
-        let span = words[i].end - words[cur[0]].start;
-        let gap = words[i].start - prev.end;
-        let ends_sentence = prev
-            .text
-            .chars()
-            .last()
-            .is_some_and(|c| matches!(c, '.' | '!' | '?' | '…' | '。' | '！' | '？'));
-        if cur.len() >= max_words
-            || text.chars().count() > max_chars
-            || span > MAX_SPAN
-            || gap > MAX_GAP
-            || ends_sentence
-            || (span > SOFT_SPAN && cur.len() >= 2)
-        {
-            runs.push(std::mem::take(&mut cur));
-            cur = vec![i];
-        } else {
-            cur.push(i);
+    // Pass one: sentences.
+    let mut sentences: Vec<&[Word]> = Vec::new();
+    let mut start = 0;
+    for (i, word) in words.iter().enumerate() {
+        if ends_sentence(word) {
+            sentences.push(&words[start..=i]);
+            start = i + 1;
         }
     }
-    runs.push(cur);
-    runs
-        .into_iter()
-        .map(|run| Cue {
-            start: words[run[0]].start,
-            end: words[*run.last().expect("a word is in the cue")].end,
-            text: join_words(run.iter().map(|&j| words[j].text.as_str())),
-            words: run.iter().map(|&j| words[j].clone()).collect(),
-        })
-        .collect()
+    if start < words.len() {
+        sentences.push(&words[start..]);
+    }
+    // Pass two: each sentence into cues.
+    let mut cues = Vec::new();
+    for sentence in sentences {
+        cut_sentence(sentence, &mut cues);
+    }
+    cues
+}
+
+/// One sentence into cues, appended to `cues`: the fitting run first,
+/// then the rest, preferring a cut after a comma when a cap forces one.
+fn cut_sentence(sentence: &[Word], cues: &mut Vec<Cue>) {
+    // A Chinese sentence is cut by characters, not words: its first word
+    // is a single ideograph, so the sentence it opens is a Chinese one.
+    let cjk = sentence[0].text.chars().next().is_some_and(is_cjk);
+    let max_chars = if cjk { MAX_CHARS_ZH } else { MAX_CHARS };
+    let mut start = 0;
+    while start < sentence.len() {
+        // The longest run from `start` that still fits the caps.
+        let mut end = start;
+        let mut broke_on_gap = false;
+        while end + 1 < sentence.len() {
+            let next = &sentence[end + 1];
+            let prev = &sentence[end];
+            let text = join_words(
+                sentence[start..=end + 1]
+                    .iter()
+                    .map(|word| word.text.as_str()),
+            );
+            let span = next.end - sentence[start].start;
+            let gap = next.start - prev.end;
+            if gap > MAX_GAP {
+                broke_on_gap = true;
+                break;
+            }
+            if text.chars().count() > max_chars || span > MAX_SPAN {
+                break;
+            }
+            end += 1;
+        }
+        // The sentence runs past the run on a cap: prefer a cut after
+        // the last comma inside it, so the break lands where a reader
+        // pauses. A run broken by a silence keeps the silence as its
+        // break instead - the comma would only add a split.
+        if end + 1 < sentence.len() && !broke_on_gap {
+            if let Some(at) = (start..=end).rev().find(|&i| ends_clause(&sentence[i])) {
+                cues.push(make_cue(&sentence[start..=at]));
+                start = at + 1;
+                continue;
+            }
+        }
+        cues.push(make_cue(&sentence[start..=end]));
+        start = end + 1;
+    }
+}
+
+/// One cue from a run of words: the run's own span, its words joined as
+/// they read.
+fn make_cue(words: &[Word]) -> Cue {
+    Cue {
+        start: words[0].start,
+        end: words[words.len() - 1].end,
+        text: join_words(words.iter().map(|word| word.text.as_str())),
+        words: words.to_vec(),
+    }
+}
+
+/// The run's segments regrouped into sentences, for the captions worker:
+/// whisper cuts segments where it hears a pause, which can fall
+/// mid-sentence, so the segments are re-sliced on the words alone - a
+/// sentence ends after a word ending in sentence punctuation, wherever
+/// the segment boundaries fell. Translating and cutting cues from these
+/// sentence segments is what makes one cue one whole sentence, and the
+/// translation reads the whole sentence instead of a fragment of it.
+///
+/// A segment with no words keeps its own place, unchanged: it carries
+/// text but no timing to re-slice by, so it is passed through as-is.
+/// The words keep their own timings, and a sentence's span runs from its
+/// first word's start to its last word's end.
+pub fn group_segments_into_sentences(segments: &[Segment]) -> Vec<Segment> {
+    let mut out: Vec<Segment> = Vec::new();
+    let mut cur: Vec<Word> = Vec::new();
+    let flush = |cur: &mut Vec<Word>, out: &mut Vec<Segment>| {
+        if cur.is_empty() {
+            return;
+        }
+        let words = std::mem::take(cur);
+        out.push(Segment {
+            start: words[0].start,
+            end: words[words.len() - 1].end,
+            text: join_words(words.iter().map(|word| word.text.as_str())),
+            words,
+        });
+    };
+    for segment in segments {
+        if segment.words.is_empty() {
+            flush(&mut cur, &mut out);
+            out.push(segment.clone());
+            continue;
+        }
+        for word in &segment.words {
+            cur.push(word.clone());
+            if ends_sentence(word) {
+                flush(&mut cur, &mut out);
+            }
+        }
+    }
+    flush(&mut cur, &mut out);
+    out
 }
 
 /// Phrases whisper hears wrong on Tai's voice, and what Tai actually said.
@@ -324,6 +424,12 @@ const CORRECTIONS: &[(&str, &str)] = &[
     ("thay thế cấp", "thay thế Capcut"),
     ("report tên là", "repo tên là"),
     ("sự diện", "sĩ diện"),
+    // Whisper hears the textbook name 李月 as its homophone 李岳 (both
+    // read yuè); normalise to the common form before translation, or the
+    // name comes out as "Lý gia". Both the punctuated and the bare form,
+    // whichever whisper leaves.
+    ("李岳。", "李月。"),
+    ("李岳", "李月"),
 ];
 
 /// Rewrites a run's words where whisper heard a phrase wrong (see
@@ -583,27 +689,28 @@ mod tests {
     }
 
     #[test]
-    fn three_words_per_cue() {
-        // 3.0 * 0.3 is 0.8999999999999999 in float, not 0.9 - hence the
-        // tolerance compare (see `assert_cues_eq`).
+    fn words_without_punctuation_stay_one_cue() {
+        // No sentence end, no comma, under every cap: one phrase is one
+        // cue. The old three-word cap is gone - a cue is a sentence, not
+        // three words. (3.0 * 0.3 is 0.8999999999999999 in float, not 0.9 -
+        // hence the tolerance compare, see `assert_cues_eq`.)
         let words: Vec<Word> =
             (0..6).map(|i| word(&format!("w{i}"), i as f64 * 0.3, (i + 1) as f64 * 0.3)).collect();
         assert_cues_eq(
             &words_to_cues(&words),
-            &[
-                Cue {
-                    start: 0.0,
-                    end: 0.9,
-                    text: "w0 w1 w2".to_owned(),
-                    words: vec![word("w0", 0.0, 0.3), word("w1", 0.3, 0.6), word("w2", 0.6, 0.9)],
-                },
-                Cue {
-                    start: 0.9,
-                    end: 1.8,
-                    text: "w3 w4 w5".to_owned(),
-                    words: vec![word("w3", 0.9, 1.2), word("w4", 1.2, 1.5), word("w5", 1.5, 1.8)],
-                },
-            ],
+            &[Cue {
+                start: 0.0,
+                end: 1.8,
+                text: "w0 w1 w2 w3 w4 w5".to_owned(),
+                words: vec![
+                    word("w0", 0.0, 0.3),
+                    word("w1", 0.3, 0.6),
+                    word("w2", 0.6, 0.9),
+                    word("w3", 0.9, 1.2),
+                    word("w4", 1.2, 1.5),
+                    word("w5", 1.5, 1.8),
+                ],
+            }],
         );
     }
 
@@ -690,47 +797,42 @@ mod tests {
     #[test]
     fn a_long_word_is_never_split() {
         let words = vec![
-            word("supercalifragilisticexpialidocious", 0.0, 2.5),
-            word("x", 2.5, 2.8),
+            word("supercalifragilisticexpialidocious", 0.0, 4.5),
+            word("x", 4.5, 4.8),
         ];
         assert_eq!(
             words_to_cues(&words),
             vec![
                 Cue {
                     start: 0.0,
-                    end: 2.5,
+                    end: 4.5,
                     text: "supercalifragilisticexpialidocious".to_owned(),
-                    words: vec![word("supercalifragilisticexpialidocious", 0.0, 2.5)],
+                    words: vec![word("supercalifragilisticexpialidocious", 0.0, 4.5)],
                 },
                 Cue {
-                    start: 2.5,
-                    end: 2.8,
+                    start: 4.5,
+                    end: 4.8,
                     text: "x".to_owned(),
-                    words: vec![word("x", 2.5, 2.8)],
+                    words: vec![word("x", 4.5, 4.8)],
                 },
             ]
         );
     }
 
     #[test]
-    fn a_cue_aims_for_about_a_second() {
+    fn a_phrase_is_not_cut_at_one_second() {
+        // The old one-second target is gone: a short phrase with no
+        // sentence end stays whole past one second, and only a cap -
+        // the two-second span, the line cap, a silence - cuts it.
         let words = vec![word("a", 0.0, 0.4), word("b", 0.4, 0.8), word("c", 0.8, 1.2)];
         assert_eq!(
             words_to_cues(&words),
-            vec![
-                Cue {
-                    start: 0.0,
-                    end: 0.8,
-                    text: "a b".to_owned(),
-                    words: vec![word("a", 0.0, 0.4), word("b", 0.4, 0.8)],
-                },
-                Cue {
-                    start: 0.8,
-                    end: 1.2,
-                    text: "c".to_owned(),
-                    words: vec![word("c", 0.8, 1.2)],
-                },
-            ]
+            vec![Cue {
+                start: 0.0,
+                end: 1.2,
+                text: "a b c".to_owned(),
+                words: vec![word("a", 0.0, 0.4), word("b", 0.4, 0.8), word("c", 0.8, 1.2)],
+            }]
         );
     }
 
@@ -786,14 +888,19 @@ mod tests {
     }
 
     #[test]
-    fn chinese_cues_hold_ten_characters_without_spaces() {
-        // Ten characters a second: fast enough that the one-second target
-        // does not break the cue first, so the ten-character cap is what
-        // cuts it.
-        let words: Vec<Word> = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "甲", "乙"]
+    fn chinese_cues_hold_twenty_characters_without_spaces() {
+        // Twenty characters at twenty a second: fast enough that the
+        // two-second span does not break the cue first, so the
+        // twenty-character cap (two 9:16 lines) is what cuts it.
+        let chars = [
+            "一", "二", "三", "四", "五", "六", "七", "八", "九", "十",
+            "甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸",
+            "子", "丑",
+        ];
+        let words: Vec<Word> = chars
             .iter()
             .enumerate()
-            .map(|(i, text)| word(text, i as f64 * 0.1, (i + 1) as f64 * 0.1))
+            .map(|(i, text)| word(text, i as f64 * 0.05, (i + 1) as f64 * 0.05))
             .collect();
         assert_cues_eq(
             &words_to_cues(&words),
@@ -801,14 +908,14 @@ mod tests {
                 Cue {
                     start: 0.0,
                     end: 1.0,
-                    text: "一二三四五六七八九十".to_owned(),
-                    words: words[..10].to_vec(),
+                    text: "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸".to_owned(),
+                    words: words[..20].to_vec(),
                 },
                 Cue {
                     start: 1.0,
-                    end: 1.2,
-                    text: "甲乙".to_owned(),
-                    words: words[10..].to_vec(),
+                    end: 1.1,
+                    text: "子丑".to_owned(),
+                    words: words[20..].to_vec(),
                 },
             ],
         );
@@ -858,6 +965,176 @@ mod tests {
                 },
             ],
         );
+    }
+
+    #[test]
+    fn a_chinese_sentence_stays_whole() {
+        // The 16-second clip's two sentences: each is one cue, even
+        // though the first runs 1.2 seconds - past the old one-second
+        // target that used to cut it mid-sentence. Punctuation sticks
+        // to the character before it, the way `words_from_tokens`
+        // leaves it: "字？" and "月。" are single words.
+        let first: Vec<Word> = ["你", "叫", "什", "么", "名", "字？"]
+            .iter()
+            .enumerate()
+            .map(|(i, text)| word(text, i as f64 * 0.2, (i + 1) as f64 * 0.2))
+            .collect();
+        let second: Vec<Word> = ["我", "叫", "李", "月。"]
+            .iter()
+            .enumerate()
+            .map(|(i, text)| word(text, 1.2 + i as f64 * 0.25, 1.2 + (i + 1) as f64 * 0.25))
+            .collect();
+        let mut words = first.clone();
+        words.extend(second.clone());
+        assert_cues_eq(
+            &words_to_cues(&words),
+            &[
+                Cue {
+                    start: 0.0,
+                    end: 1.2,
+                    text: "你叫什么名字？".to_owned(),
+                    words: first,
+                },
+                Cue {
+                    start: 1.2,
+                    end: 2.2,
+                    text: "我叫李月。".to_owned(),
+                    words: second,
+                },
+            ],
+        );
+    }
+
+    #[test]
+    fn a_long_sentence_splits_at_a_comma() {
+        // Twenty-five characters with a comma as the thirteenth: the
+        // twenty-character cap would cut mid-clause, so the cue breaks
+        // after the comma instead - thirteen characters, then twelve.
+        let chars = [
+            "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "甲", "乙，",
+            "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸", "子", "丑", "寅", "卯",
+        ];
+        let words: Vec<Word> = chars
+            .iter()
+            .enumerate()
+            .map(|(i, text)| word(text, i as f64 * 0.05, (i + 1) as f64 * 0.05))
+            .collect();
+        assert_cues_eq(
+            &words_to_cues(&words),
+            &[
+                Cue {
+                    start: 0.0,
+                    end: 0.6,
+                    text: "一二三四五六七八九十甲乙，".to_owned(),
+                    words: words[..12].to_vec(),
+                },
+                Cue {
+                    start: 0.6,
+                    end: 1.2,
+                    text: "丙丁戊己庚辛壬癸子丑寅卯".to_owned(),
+                    words: words[12..].to_vec(),
+                },
+            ],
+        );
+    }
+
+    fn segment(start: f64, end: f64, text: &str, words: Vec<Word>) -> Segment {
+        Segment {
+            start,
+            end,
+            text: text.to_owned(),
+            words,
+        }
+    }
+
+    #[test]
+    fn sentences_regroup_across_segments() {
+        // Whisper cut the sentence across two segments (a pause after
+        // "你叫"): the regrouped run is one sentence, so one segment.
+        let segments = vec![
+            segment(0.0, 0.6, "你叫什么", vec![
+                word("你", 0.0, 0.2),
+                word("叫", 0.2, 0.4),
+                word("什么", 0.4, 0.6),
+            ]),
+            segment(0.6, 1.2, "名字？", vec![
+                word("名", 0.6, 0.8),
+                word("字？", 0.8, 1.2),
+            ]),
+        ];
+        assert_eq!(
+            group_segments_into_sentences(&segments),
+            vec![segment(0.0, 1.2, "你叫什么名字？", vec![
+                word("你", 0.0, 0.2),
+                word("叫", 0.2, 0.4),
+                word("什么", 0.4, 0.6),
+                word("名", 0.6, 0.8),
+                word("字？", 0.8, 1.2),
+            ])]
+        );
+    }
+
+    #[test]
+    fn one_segment_with_two_sentences_splits_in_two() {
+        let segments = vec![segment(0.0, 2.0, "你好。再见。", vec![
+            word("你", 0.0, 0.3),
+            word("好。", 0.3, 0.6),
+            word("再", 0.6, 0.9),
+            word("见。", 0.9, 1.2),
+        ])];
+        assert_eq!(
+            group_segments_into_sentences(&segments),
+            vec![
+                segment(0.0, 0.6, "你好。", vec![word("你", 0.0, 0.3), word("好。", 0.3, 0.6)]),
+                segment(0.6, 1.2, "再见。", vec![word("再", 0.6, 0.9), word("见。", 0.9, 1.2)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_wordless_segment_passes_through_unchanged() {
+        let segments = vec![
+            segment(0.0, 0.6, "你好。", vec![word("你", 0.0, 0.3), word("好。", 0.3, 0.6)]),
+            segment(0.6, 1.0, "[music]", vec![]),
+            segment(1.0, 1.6, "再见。", vec![word("再", 1.0, 1.3), word("见。", 1.3, 1.6)]),
+        ];
+        assert_eq!(
+            group_segments_into_sentences(&segments),
+            vec![
+                segment(0.0, 0.6, "你好。", vec![word("你", 0.0, 0.3), word("好。", 0.3, 0.6)]),
+                segment(0.6, 1.0, "[music]", vec![]),
+                segment(1.0, 1.6, "再见。", vec![word("再", 1.0, 1.3), word("见。", 1.3, 1.6)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn regrouped_clip_sentences_are_one_cue_each() {
+        // The clip's two sentences, as whisper cut them across segments:
+        // regrouped, each is one cue.
+        let segments = vec![
+            segment(0.0, 0.6, "你叫什么", vec![
+                word("你", 0.0, 0.2),
+                word("叫", 0.2, 0.4),
+                word("什么", 0.4, 0.6),
+            ]),
+            segment(0.6, 2.2, "名字？我叫李月。", vec![
+                word("名", 0.6, 0.8),
+                word("字？", 0.8, 1.2),
+                word("我", 1.2, 1.45),
+                word("叫", 1.45, 1.7),
+                word("李", 1.7, 1.95),
+                word("月。", 1.95, 2.2),
+            ]),
+        ];
+        let grouped = group_segments_into_sentences(&segments);
+        let cues: Vec<Cue> = grouped
+            .iter()
+            .flat_map(|segment| words_to_cues(&segment.words))
+            .collect();
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0].text, "你叫什么名字？");
+        assert_eq!(cues[1].text, "我叫李月。");
     }
 
     #[test]

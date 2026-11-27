@@ -314,6 +314,17 @@ pub struct TranscribeRequest {
     pub language: Option<String>,
 }
 
+/// What a run heard, and in which language: the segments, and the
+/// language whisper actually used - the forced code, or the one it
+/// detected when the run asked for "auto"
+/// (`whisper_full_lang_id_from_state`, via `WhisperState::full_lang_id_from_state`).
+/// The captions sheet needs it to decide whether the English-to-
+/// Vietnamese translation may run at all.
+pub struct Transcription {
+    pub segments: Vec<Segment>,
+    pub language: String,
+}
+
 struct LoadedModel {
     id: String,
     context: WhisperContext,
@@ -443,7 +454,7 @@ impl Transcriber {
         dirs: &AppDirs,
         request: &TranscribeRequest,
         mut progress: impl FnMut(JobStage) + Send + 'static,
-    ) -> Result<Vec<Segment>, String> {
+    ) -> Result<Transcription, String> {
         let job = self.gate.begin("transcription")?;
         let cancel = job.cancel_handle();
 
@@ -578,7 +589,19 @@ impl Transcriber {
             return Err("transcription cancelled".to_owned());
         }
 
-        Ok(state
+        // The language whisper actually used: the forced code, or
+        // the one it detected when the run asked for "auto".
+        // Falls back to the code the run was given when whisper
+        // reports none (-1 when it never detected, e.g. on an
+        // empty run). NOTE: this whisper-rs (0.16) names the
+        // accessor `full_lang_id_from_state`, returning the id
+        // directly - there is no `full_lang_id` here.
+        let language = match whisper_rs::get_lang_str(state.full_lang_id_from_state()) {
+            Some(code) => code.to_owned(),
+            None => language.to_owned(),
+        };
+
+        let segments: Vec<Segment> = state
             .as_iter()
             .filter_map(|segment| {
                 // Whisper's timestamps are centiseconds.
@@ -588,7 +611,8 @@ impl Transcriber {
                 let words = words_of_segment(&segment, start, end);
                 keep_segment(start, end, text, words)
             })
-            .collect())
+            .collect();
+        Ok(Transcription { segments, language })
     }
 
     /// Asks the running transcription to stop at its next check.
@@ -747,13 +771,13 @@ mod real_audio {
             model_id,
             language,
         };
-        let segments = transcriber
+        let transcription = transcriber
             .transcribe(&dirs, &request, |stage| eprintln!("{stage:?}"))
             .expect("transcription");
-        for segment in &segments {
+        for segment in &transcription.segments {
             eprintln!("{:.2}-{:.2} {}", segment.start, segment.end, segment.text);
         }
-        assert!(!segments.is_empty(), "no words heard");
+        assert!(!transcription.segments.is_empty(), "no words heard");
     }
 
     /// Word timing on real Vietnamese speech: every segment carries its
@@ -792,11 +816,11 @@ mod real_audio {
             model_id,
             language: None,
         };
-        let segments = transcriber
+        let transcription = transcriber
             .transcribe(&dirs, &request, |stage| eprintln!("{stage:?}"))
             .expect("transcription");
-        assert!(!segments.is_empty(), "no words heard");
-        for segment in &segments {
+        assert!(!transcription.segments.is_empty(), "no words heard");
+        for segment in &transcription.segments {
             eprintln!("{:.2}-{:.2} {}", segment.start, segment.end, segment.text);
             assert!(!segment.words.is_empty(), "segment without words: {}", segment.text);
             let mut prev_end = segment.start;
@@ -820,5 +844,52 @@ mod real_audio {
                 segment.text.split_whitespace().collect::<Vec<_>>().join(" ");
             assert_eq!(joined, squashed, "words do not join back to the segment text");
         }
+    }
+
+    /// TEMPORARY diagnostic for the sentence-cue work (2026-11-27):
+    /// transcribes the 16-second Chinese clip with the small model and
+    /// dumps the segments and their words to a file, so the cue fix is
+    /// verified against the real words and timings. Delete after the
+    /// dump is captured. Only runs when CONCAT_DUMP_CLIP is set (the
+    /// clip's path); ordinary test runs skip it.
+    #[test]
+    #[ignore = "diagnostic: dumps the 16s clip's words for the sentence-cue work"]
+    fn dump_clip_words_for_cue_work() {
+        let Ok(clip) = std::env::var("CONCAT_DUMP_CLIP") else {
+            eprintln!("CONCAT_DUMP_CLIP not set; nothing to dump");
+            return;
+        };
+        let dirs = AppDirs::locate().expect("the app's directories");
+        let model_id =
+            std::env::var("CONCAT_TRANSCRIBE_MODEL").unwrap_or_else(|_| "small".to_owned());
+        let request = TranscribeRequest {
+            path: clip,
+            audio_stream: None,
+            source_start: 0.0,
+            window: 20.0,
+            model_id,
+            language: Some("zh".to_owned()),
+        };
+        let transcription = Transcriber::new()
+            .transcribe(&dirs, &request, |_| {})
+            .expect("transcription");
+        let out = std::env::var("CONCAT_DUMP_OUT")
+            .unwrap_or_else(|_| r"D:\Apps\ConcatBuildTools\clip16-segments.txt".to_owned());
+        let mut text = String::new();
+        text.push_str(&format!("LANGUAGE {}\n", transcription.language));
+        for segment in &transcription.segments {
+            text.push_str(&format!(
+                "SEG {:.3} {:.3} {}\n",
+                segment.start, segment.end, segment.text
+            ));
+            for word in &segment.words {
+                text.push_str(&format!(
+                    "WORD {:.3} {:.3} {}\n",
+                    word.start, word.end, word.text
+                ));
+            }
+        }
+        std::fs::write(&out, &text).expect("write the dump");
+        eprintln!("dumped {} segments to {out}", transcription.segments.len());
     }
 }

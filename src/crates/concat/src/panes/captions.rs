@@ -26,7 +26,7 @@ use concat_project::commands::ClipPatch;
 use concat_project::model::{AppliedFilter, ClipKind, KeyEase, KeyProperty, TextStyle};
 use concat_project::srt;
 use concat_speech::JobStage;
-use concat_speech::cues::{correct_segments, is_cjk, words_to_cues};
+use concat_speech::cues::{correct_segments, group_segments_into_sentences, is_cjk, words_to_cues};
 use concat_speech::transcribe::{Segment, Word};
 
 use crate::format::{colour_of, hex_of, parse_colour};
@@ -74,6 +74,16 @@ const DEFAULT_HIGHLIGHT: &str = "#ffd60a";
 /// set elsewhere - so the picker never loses the look a run started in.
 const CUE_FONTS: [&str; 4] = ["Be Vietnam Pro", "Fraunces", "Hanken Grotesk", "Inter"];
 
+/// A finished voice run: the segments, the language whisper
+/// actually used, and whether the translation the sheet asked
+/// for was skipped because the source is not English.
+#[derive(Clone, Debug)]
+pub struct TranscribeOutcome {
+    pub segments: Vec<Segment>,
+    pub language: String,
+    pub translation_skipped: bool,
+}
+
 /// Everything that can happen to the captions sheet.
 #[derive(Clone, Debug)]
 pub enum CaptionsMsg {
@@ -119,7 +129,7 @@ pub enum CaptionsMsg {
     /// The transcriber's worker reporting the stage it is in.
     Progress(JobStage),
     /// The transcriber's worker is done: what was said, or why not.
-    Finished(Result<Vec<Segment>, String>),
+    Finished(Result<TranscribeOutcome, String>),
     /// Asks for a SubRip file to read in.
     ImportSrt,
     /// The SubRip file chosen: its cues as captions.
@@ -343,12 +353,20 @@ impl CaptionsPane {
                         .keep(&subject.model, self.pace.learned(subject.windows));
                 }
                 // The segments arrive corrected and, when the sheet
-                // asked for it, translated: both happen on the worker
-                // in `run_sound`, before `Finished` is sent. Both
-                // modes see the finished data - the cue mode reads
-                // the words, the transcript mode reads the text.
+                // asked for it and the source is English or Chinese,
+                // translated: both happen on the worker in `run_sound`,
+                // before `Finished` is sent. Both modes see the finished
+                // data - the cue mode reads the words, the transcript
+                // mode reads the text. A skipped translation (the
+                // source is neither English nor Chinese) is reported
+                // on the sheet.
                 match result {
-                    Ok(segments) if self.mode == 1 => {
+                    Ok(outcome) if self.mode == 1 => {
+                        let TranscribeOutcome {
+                            segments,
+                            translation_skipped,
+                            ..
+                        } = outcome;
                         let Some(subject) = subject else {
                             return;
                         };
@@ -372,12 +390,20 @@ impl CaptionsPane {
                         if self.transcript.is_empty() {
                             self.message = t("captions.nothingSaidClip");
                         }
+                        if translation_skipped {
+                            self.message = t("captions.translateSkippedUnsupported");
+                        }
                     }
-                    Ok(segments) => {
+                    Ok(outcome) => {
                         // A voice run only reaches here: a script applies its
                         // own lines in `run_script`, never through `Finished`.
                         // The cues are shown for a review first; `ApplyCues`
                         // puts them on the timeline.
+                        let TranscribeOutcome {
+                            segments,
+                            translation_skipped,
+                            ..
+                        } = outcome;
                         let Some(subject) = subject else {
                             return;
                         };
@@ -403,6 +429,9 @@ impl CaptionsPane {
                         self.open = true;
                         if self.transcript.is_empty() {
                             self.message = t("captions.nothingSaidClip");
+                        }
+                        if translation_skipped {
+                            self.message = t("captions.translateSkippedUnsupported");
                         }
                     }
                     // Asked for: the sheet is already on its way down.
@@ -714,6 +743,12 @@ impl CaptionsPane {
         let transcriber = Arc::clone(&studio.host.transcriber);
         let translator = Arc::clone(&studio.host.translator);
         let translate_to = self.translate_target();
+        log::info!(
+            "captions: transcribing with model {} language {:?} translate_to {:?}",
+            model,
+            request.language,
+            translate_to
+        );
         // The run as the bar lays it out: the sound read in at a few
         // hundred times its length, the model loaded unless it still is,
         // and whisper a window at a time - at the pace the last run on
@@ -751,26 +786,49 @@ impl CaptionsPane {
         let epoch = crate::host::project_epoch();
         spawn_in_project(
             move || {
-                let mut result = transcriber.transcribe(&dirs, &request, move |stage| {
+                let transcription = transcriber.transcribe(&dirs, &request, move |stage| {
                     on_ui_in_project(epoch, move |studio, _, _| {
                         studio.handle(Msg::Captions(CaptionsMsg::Progress(stage)));
                     });
-                });
+                })?;
+                let mut segments = transcription.segments;
+                let language = transcription.language;
                 // The proper nouns, corrected before the cues are cut,
-                // and the translation, when the sheet asks for it:
-                // both on the worker, so the sheet never waits on the
-                // interface thread for a translation to finish.
-                if let Ok(segments) = &mut result {
-                    correct_segments(segments);
-                    if let Some(target) = translate_to.as_deref() {
+                // and the translation, when the sheet asks for it and
+                // a model exists for the pair: English or Chinese to
+                // Vietnamese. On any other source it is skipped and
+                // the captions stay in the original language. Both
+                // happen on the worker, so the sheet never waits on
+                // the interface thread for a translation to finish.
+                correct_segments(&mut segments);
+                // Sentences first, then translation: whisper cuts
+                // segments where it hears a pause, which can fall
+                // mid-sentence, so the segments are re-sliced into
+                // sentences before anything is translated or cut into
+                // cues - one cue is one whole sentence, and the
+                // translation reads the whole sentence instead of a
+                // fragment of it.
+                segments = group_segments_into_sentences(&segments);
+                let mut translation_skipped = false;
+                if let Some(target) = translate_to.as_deref() {
+                    if concat_speech::translate::supports_translation(&language, target) {
                         if let Err(error) = concat_speech::translate::translate_segments(
-                            &translator, &dirs, segments, target,
+                            &translator, &dirs, &mut segments, &language, target,
                         ) {
                             return Err(error);
                         }
+                    } else {
+                        translation_skipped = true;
+                        log::info!(
+                            "captions: translation skipped - source language is {language}, translation supports English and Chinese -> {target}"
+                        );
                     }
                 }
-                result
+                Ok(TranscribeOutcome {
+                    segments,
+                    language,
+                    translation_skipped,
+                })
             },
             |studio, _, _, result| studio.handle(Msg::Captions(CaptionsMsg::Finished(result))),
         );
@@ -1204,7 +1262,7 @@ fn caption_clip(
 }
 
 /// A voice run's segments as cue lines, in segment order: each segment's
-/// words split by [`words_to_cues`], so one spoken phrase is one cue. A
+/// words split by [`words_to_cues`], so one sentence is one cue. A
 /// segment with words but no cue (nothing spoken) drops out; a segment
 /// with text but no words at all keeps the whole segment as one cue, as
 /// the old one-title-per-segment run did.

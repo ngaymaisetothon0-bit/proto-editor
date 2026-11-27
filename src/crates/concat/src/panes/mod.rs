@@ -107,10 +107,14 @@ pub fn activity(msg: &Msg) -> Option<Activity> {
         Msg::Captions(CaptionsMsg::Begin) => {
             return Some(Activity::once(Info, "captions: started".to_owned()));
         }
-        Msg::Captions(CaptionsMsg::Finished(Ok(segments))) => {
+        Msg::Captions(CaptionsMsg::Finished(Ok(outcome))) => {
             return Some(Activity::once(
                 Info,
-                format!("captions: finished, {} segments", segments.len()),
+                format!(
+                    "captions: finished, {} segments ({})",
+                    outcome.segments.len(),
+                    outcome.language
+                ),
             ));
         }
         Msg::Captions(CaptionsMsg::Finished(Err(error))) => {

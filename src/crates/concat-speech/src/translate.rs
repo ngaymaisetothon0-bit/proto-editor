@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Jareer and Concat contributors
 
-//! English-to-Vietnamese subtitle translation, on this machine.
+//! Subtitle translation to Vietnamese, on this machine.
 //!
-//! A MarianMT model (Helsinki-NLP/opus-mt-en-vi, Apache 2.0) exported to
-//! ONNX, run through ONNX Runtime. The model hears nothing: it takes the
-//! English text whisper already transcribed and returns Vietnamese text,
-//! one segment at a time, so the subtitles keep the source segments'
-//! timing. Nothing leaves the machine: the model, the tokenizer and the
-//! text all stay local.
+//! A MarianMT model per source language (Helsinki-NLP/opus-mt-en-vi and
+//! opus-mt-zh-vi, both Apache 2.0) exported to ONNX, run through ONNX
+//! Runtime. The model hears nothing: it takes the text whisper already
+//! transcribed and returns Vietnamese text, one segment at a time, so the
+//! subtitles keep the source segments' timing. Nothing leaves the machine:
+//! the model, the tokenizer and the text all stay local.
 //!
 //! Two ONNX graphs: an encoder (`encoder_model.onnx`) that reads the
 //! English tokens once, and a decoder (`decoder_model.onnx`) that writes
@@ -41,6 +41,7 @@
 //! wrong word left behind, cannot be repaired this way; that is the
 //! known v1 limit, written on the function.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -49,8 +50,6 @@ use ort::value::Tensor;
 
 use crate::transcribe::Segment;
 
-/// The decoder's first token: `<pad>`, id 53684.
-const DECODER_START_TOKEN_ID: i64 = 53684;
 /// The token that ends a translation: `</s>`, id 0.
 const EOS_TOKEN_ID: i64 = 0;
 /// A translation never runs longer than this many tokens, and never
@@ -58,52 +57,71 @@ const EOS_TOKEN_ID: i64 = 0;
 /// decoder would otherwise fill the sheet with repetition.
 const MAX_TARGET_TOKENS: usize = 128;
 
-/// Where the translation model lives: `<app data>/translate-models/opus-mt-en-vi/`.
+/// Where a translation model lives: `<app data>/translate-models/opus-mt-{source}-{target}/`.
 /// The four files the translator reads - `encoder_model.onnx`,
 /// `decoder_model.onnx`, `tokenizer.json`, `vocab.json` - are placed
 /// there, not downloaded: the ONNX graphs are this project's own export
 /// (Hugging Face ships the model as PyTorch, not ONNX), so there is no
 /// upstream URL to fetch them from. A download-on-demand for them is a
 /// later step, once they are hosted somewhere.
-pub fn models_dir(dirs: &concat_host::AppDirs) -> Result<PathBuf, String> {
-    let dir = dirs.data.join("translate-models").join("opus-mt-en-vi");
+pub fn models_dir(
+    dirs: &concat_host::AppDirs,
+    source: &str,
+    target: &str,
+) -> Result<PathBuf, String> {
+    let dir = dirs
+        .data
+        .join("translate-models")
+        .join(format!("opus-mt-{source}-{target}"));
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
     Ok(dir)
 }
 
-/// Translates the segments to `target`, loading the model first.
-/// v1 has only "vi": any other target is refused outright, so a caller
-/// cannot silently get untranslated subtitles back. A no-op when the
-/// segments are empty.
+/// The pairs a model exists for: English to Vietnamese, and Chinese to
+/// Vietnamese. Anything else - Vietnamese to Vietnamese, a target that is
+/// not Vietnamese - has no model, so the caller skips translation and
+/// keeps the original text.
+pub fn supports_translation(source: &str, target: &str) -> bool {
+    matches!((source, target), ("en", "vi") | ("zh", "vi"))
+}
+
+/// Translates the segments from `source` to `target`, loading the model first.
+/// Only "vi" is a target, from English or Chinese: any other pair is
+/// refused outright, so a caller cannot silently get untranslated
+/// subtitles back. A no-op when the segments are empty.
 pub fn translate_segments(
     translator: &Translator,
     dirs: &concat_host::AppDirs,
     segments: &mut [Segment],
+    source: &str,
     target: &str,
 ) -> Result<(), String> {
     if segments.is_empty() {
         return Ok(());
     }
-    if target != "vi" {
-        return Err(format!("translation to {target:?} is not available yet"));
+    if !supports_translation(source, target) {
+        return Err(format!("translation from {source:?} to {target:?} is not available yet"));
     }
-    let dir = models_dir(dirs)?;
+    let dir = models_dir(dirs, source, target)?;
+    let model = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_owned();
     translator.load(&dir)?;
-    translator.translate_segments(segments)
+    translator.translate_segments(&model, segments)
 }
 
-/// The translator: two ONNX sessions, a tokenizer and a vocabulary,
-/// kept loaded between runs and guarded so one translation runs at a
-/// time. Built by [`Translator::load`]; a translator that failed to
-/// load reports the error on every call rather than panicking.
+/// The translator: the ONNX sessions, tokenizer and vocabulary for each
+/// loaded model, kept loaded between runs and guarded so one translation
+/// runs at a time. Built by [`Translator::load`]; a translator that failed
+/// to load a model reports the error on every call rather than panicking.
 pub struct Translator {
-    inner: Mutex<TranslatorState>,
+    inner: Mutex<HashMap<String, TranslatorState>>,
 }
 
 enum TranslatorState {
-    /// Not loaded yet, or loading failed: the error is kept to report.
-    Unloaded,
     /// Ready to translate.
     Loaded(LoadedTranslator),
     /// Loading failed; the error is what the caller is told.
@@ -116,68 +134,75 @@ struct LoadedTranslator {
     tokenizer: UnigramTokenizer,
     /// Token id to piece of text, for decoding. `vocab.json` inverted.
     vocab: Vec<String>,
+    /// The decoder's first token: `<pad>`, the id of the `<pad>` piece
+    /// in this model's vocabulary (53684 for en-vi, 65000 for zh-vi).
+    decoder_start_token_id: i64,
 }
 
 impl Translator {
     /// An idle translator, loading nothing until asked.
     pub fn new() -> Self {
         Self {
-            inner: Mutex::new(TranslatorState::Unloaded),
+            inner: Mutex::new(HashMap::new()),
         }
     }
 
     /// Loads the model from `dir`, or reports why it cannot. A loaded
-    /// translator stays loaded; a failed load is remembered, so a second
+    /// model stays loaded; a failed load is remembered, so a second
     /// call reports the same error instead of re-reading the files.
+    /// The model is keyed by the directory's name (`opus-mt-en-vi`).
     pub fn load(&self, dir: &Path) -> Result<(), String> {
-        let mut state = self.inner.lock().map_err(|_| "translator lock poisoned".to_owned())?;
-        if matches!(*state, TranslatorState::Loaded(_)) {
-            return Ok(());
-        }
-        if let TranslatorState::Failed(error) = &*state {
-            return Err(error.clone());
+        let key = dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+            .to_owned();
+        let mut models = self.inner.lock().map_err(|_| "translator lock poisoned".to_owned())?;
+        match models.get(&key) {
+            Some(TranslatorState::Loaded(_)) => return Ok(()),
+            Some(TranslatorState::Failed(error)) => return Err(error.clone()),
+            _ => {}
         }
         match load_from(dir) {
             Ok(loaded) => {
-                *state = TranslatorState::Loaded(loaded);
+                models.insert(key, TranslatorState::Loaded(loaded));
                 Ok(())
             }
             Err(error) => {
                 let message = error.clone();
-                *state = TranslatorState::Failed(error);
+                models.insert(key, TranslatorState::Failed(error));
                 Err(message)
             }
         }
     }
 
-    /// Translates one English text to Vietnamese. The model, the
-    /// tokenizer and the text never leave this machine.
-    pub fn translate(&self, text: &str) -> Result<String, String> {
-        let mut state = self.inner.lock().map_err(|_| "translator lock poisoned".to_owned())?;
-        let TranslatorState::Loaded(loaded) = &mut *state else {
-            return Err(match &*state {
-                TranslatorState::Failed(error) => error.clone(),
-                _ => "translation model not loaded".to_owned(),
-            });
-        };
-        loaded.translate(text)
+    /// Translates one text to Vietnamese with the named model. The model,
+    /// the tokenizer and the text never leave this machine.
+    pub fn translate(&self, model: &str, text: &str) -> Result<String, String> {
+        let mut models = self.inner.lock().map_err(|_| "translator lock poisoned".to_owned())?;
+        match models.get_mut(model) {
+            Some(TranslatorState::Loaded(loaded)) => loaded.translate(text),
+            Some(TranslatorState::Failed(error)) => Err(error.clone()),
+            _ => Err("translation model not loaded".to_owned()),
+        }
     }
 
-    /// Translates every segment's text in place, then rebuilds each
-    /// segment's words from the translated text with timings taken from
-    /// the source. See [`translate_segment`] for the timing rule.
-    pub fn translate_segments(&self, segments: &mut [Segment]) -> Result<(), String> {
-        let mut state = self.inner.lock().map_err(|_| "translator lock poisoned".to_owned())?;
-        let TranslatorState::Loaded(loaded) = &mut *state else {
-            return Err(match &*state {
-                TranslatorState::Failed(error) => error.clone(),
-                _ => "translation model not loaded".to_owned(),
-            });
-        };
-        for segment in segments.iter_mut() {
-            loaded.translate_segment(segment)?;
+    /// Translates every segment's text in place with the named model,
+    /// then rebuilds each segment's words from the translated text with
+    /// timings taken from the source. See [`translate_segment`] for the
+    /// timing rule.
+    pub fn translate_segments(&self, model: &str, segments: &mut [Segment]) -> Result<(), String> {
+        let mut models = self.inner.lock().map_err(|_| "translator lock poisoned".to_owned())?;
+        match models.get_mut(model) {
+            Some(TranslatorState::Loaded(loaded)) => {
+                for segment in segments.iter_mut() {
+                    loaded.translate_segment(segment)?;
+                }
+                Ok(())
+            }
+            Some(TranslatorState::Failed(error)) => Err(error.clone()),
+            _ => Err("translation model not loaded".to_owned()),
         }
-        Ok(())
     }
 }
 
@@ -196,8 +221,9 @@ fn load_from(dir: &Path) -> Result<LoadedTranslator, String> {
     for path in [&encoder_path, &decoder_path, &tokenizer_path, &vocab_path] {
         if !path.is_file() {
             return Err(format!(
-                "translation model file missing: {} - place the opus-mt-en-vi model there",
-                path.display()
+                "translation model file missing: {} - place the {} model there",
+                path.display(),
+                dir.file_name().and_then(|name| name.to_str()).unwrap_or("translation")
             ));
         }
     }
@@ -205,11 +231,17 @@ fn load_from(dir: &Path) -> Result<LoadedTranslator, String> {
     let decoder = session_from_file(&decoder_path)?;
     let tokenizer = UnigramTokenizer::from_file(&tokenizer_path)?;
     let vocab = load_vocab(&vocab_path)?;
+    let decoder_start_token_id = vocab
+        .iter()
+        .position(|piece| piece == "<pad>")
+        .map(|id| id as i64)
+        .ok_or_else(|| format!("{}: no <pad> in the vocabulary", vocab_path.display()))?;
     Ok(LoadedTranslator {
         encoder,
         decoder,
         tokenizer,
         vocab,
+        decoder_start_token_id,
     })
 }
 
@@ -314,7 +346,7 @@ impl UnigramTokenizer {
         Ok(Self { pieces, by_piece, max_piece_len })
     }
 
-    /// Tokenizes English text to ids, `</s>` (id 0) included:
+    /// Tokenizes text to ids, `</s>` (id 0) included:
     /// Metaspace, then the Viterbi best path over the pieces.
     ///
     /// Metaspace replaces each space with `▁` and prepends one, so
@@ -325,14 +357,30 @@ impl UnigramTokenizer {
     /// far below any real piece's, so it can only win when no piece
     /// matches at that spot.
     ///
-    /// NFKC normalisation is skipped: the model's normalizer is NFKC,
-    /// but English text from whisper is already in NFKC form, so it
-    /// changes nothing. (A ligature or full-width character would be
-    /// the exception; it would come out `<unk>` instead of normalised.)
+    /// The model's normalizer is NFKC, and the text is normalised to
+    /// match it before the Metaspace step - but only the part of NFKC
+    /// whisper text can carry: full-width ASCII (U+FF01-U+FF5E, the
+    /// punctuation and digits Chinese speech writes as ，？！：) folds
+    /// to ASCII by subtracting 0xFEE0, and the ideographic space
+    /// (U+3000) becomes a space. Everything else NFKC would change -
+    /// ligatures, compatibility characters - does not occur in whisper
+    /// output, and the characters it leaves alone (。 、 「」) are
+    /// pieces in their own right. Without this step a full-width comma
+    /// has no piece at all and comes out `<unk>`, which once turned a
+    /// Chinese "I love you, China" into "I love you, you are Chinese".
     fn encode(&self, text: &str) -> Vec<u32> {
         let mut spaced = String::with_capacity(text.len() + 1);
         spaced.push('\u{2581}');
         for ch in text.chars() {
+            // NFKC, narrow: full-width ASCII folds to ASCII, the
+            // ideographic space becomes a space. See the doc above.
+            let ch = if ('\u{FF01}'..='\u{FF5E}').contains(&ch) {
+                char::from_u32(ch as u32 - 0xFEE0).unwrap_or(ch)
+            } else if ch == '\u{3000}' {
+                ' '
+            } else {
+                ch
+            };
             if ch == ' ' {
                 spaced.push('\u{2581}');
             } else {
@@ -388,7 +436,7 @@ impl UnigramTokenizer {
 }
 
 impl LoadedTranslator {
-    /// Translates one English text to Vietnamese: encode once, then
+    /// Translates one text to Vietnamese: encode once, then
     /// greedy-decode until `</s>` or the length cap.
     fn translate(&mut self, text: &str) -> Result<String, String> {
         let source = text.trim();
@@ -402,7 +450,7 @@ impl LoadedTranslator {
         Ok(fixup_translation(source, &translated))
     }
 
-    /// Tokenizes the English text. The tokenizer appends `</s>` itself,
+    /// Tokenizes the text. The tokenizer appends `</s>` itself,
     /// so the ids are ready for the encoder.
     fn encode(&self, text: &str) -> Vec<i64> {
         self.tokenizer.encode(text).into_iter().map(i64::from).collect()
@@ -449,7 +497,7 @@ impl LoadedTranslator {
         // Twice the source, capped: a translation is rarely much longer
         // than what it translates, and the cap bounds a runaway.
         let cap = MAX_TARGET_TOKENS.min(source_len.saturating_mul(2).max(8));
-        let mut generated: Vec<i64> = vec![DECODER_START_TOKEN_ID];
+        let mut generated: Vec<i64> = vec![self.decoder_start_token_id];
         loop {
             let decoder_len = generated.len();
             let ids = Tensor::from_array(([1, decoder_len], generated.clone()))
@@ -506,7 +554,7 @@ impl LoadedTranslator {
     fn decode_pieces(&self, ids: &[i64]) -> String {
         let mut text = String::new();
         for &id in ids {
-            if id == DECODER_START_TOKEN_ID || id == EOS_TOKEN_ID {
+            if id == self.decoder_start_token_id || id == EOS_TOKEN_ID {
                 continue;
             }
             let Some(piece) = self.vocab.get(id as usize) else {
@@ -703,6 +751,37 @@ mod tests {
         assert_eq!(tokenizer.encode("ab"), vec![3, 0]);
         // "~" is in no piece: "▁" (5), `<unk>` (1), then `</s>` (0).
         assert_eq!(tokenizer.encode("~"), vec![5, 1, 0]);
+    }
+
+    /// Full-width punctuation folds to ASCII before the Viterbi runs:
+    /// a toy vocab with an ASCII comma piece and no full-width comma
+    /// must still find the comma, and an ideographic space must
+    /// become a space like any other.
+    #[test]
+    fn encode_normalises_full_width_punctuation() {
+        let tokenizer = UnigramTokenizer {
+            pieces: vec![
+                ("</s>".to_owned(), 0.0),
+                ("<unk>".to_owned(), 0.0),
+                ("▁".to_owned(), -1.0),
+                (",".to_owned(), -1.0),
+                ("▁,".to_owned(), -1.0),
+            ],
+            by_piece: [
+                ("</s>".to_owned(), 0),
+                ("<unk>".to_owned(), 1),
+                ("▁".to_owned(), 2),
+                (",".to_owned(), 3),
+                ("▁,".to_owned(), 4),
+            ]
+            .into_iter()
+            .collect(),
+            max_piece_len: 2,
+        };
+        // "，" (U+FF0C) folds to ",", so "▁," (4) wins, then `</s>` (0).
+        assert_eq!(tokenizer.encode("，"), vec![4, 0]);
+        // An ideographic space (U+3000) becomes a space: "▁" + "▁".
+        assert_eq!(tokenizer.encode("\u{3000}"), vec![2, 2, 0]);
     }
 
 
