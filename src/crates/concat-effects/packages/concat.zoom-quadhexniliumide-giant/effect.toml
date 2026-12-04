@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-quadhexniliumide-giant"
+name = "Zoom Quadhexniliumide Giant"
+kind = "transition"
+category = "Zoom"
+order = 821
+description = "The camera zooms and quadhexniliumide giants into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

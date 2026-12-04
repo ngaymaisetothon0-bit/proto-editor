@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-hextribiumide-dissolve"
+name = "Zirconium Hextribiumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 797
+description = "Zirconium hextribiumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

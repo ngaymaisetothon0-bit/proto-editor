@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-quadhexuniumide-dwarf"
+name = "Zoom Quadhexuniumide Dwarf"
+kind = "transition"
+category = "Zoom"
+order = 824
+description = "The camera zooms and quadhexuniumide dwarfs into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

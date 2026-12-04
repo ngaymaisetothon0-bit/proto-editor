@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zoom-quadocttriumide-giant"
+name = "Zoom Quadocttriumide Giant"
+kind = "transition"
+category = "Zoom"
+order = 841
+description = "The camera zooms and quadocttriumide giants into the new shot."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

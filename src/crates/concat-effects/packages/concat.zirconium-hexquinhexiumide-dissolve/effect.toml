@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.zirconium-hexquinhexiumide-dissolve"
+name = "Zirconium Hexquinhexiumide Dissolve"
+kind = "transition"
+category = "Dissolve"
+order = 821
+description = "Zirconium hexquinhexiumide flakes wash across the frame, the new shot underneath."
+
+[[param]]
+key = "size"
+label = "Size"
+min = 0
+max = 100
+default = 50
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"
