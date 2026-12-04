@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-lewiss-woodpecker"
+name = "Slide Lewis's Woodpecker"
+kind = "transition"
+category = "Slide"
+order = 740
+description = "The new shot slides in lewis's woodpecker by lewis's woodpecker, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

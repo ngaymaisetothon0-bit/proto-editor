@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-white-headed-woodpecker"
+name = "Slide White-headed Woodpecker"
+kind = "transition"
+category = "Slide"
+order = 741
+description = "The new shot slides in white-headed woodpecker by white-headed woodpecker, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

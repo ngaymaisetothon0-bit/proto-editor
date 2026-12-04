@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-red-bellied-woodpecker"
+name = "Slide Red-bellied Woodpecker"
+kind = "transition"
+category = "Slide"
+order = 738
+description = "The new shot slides in red-bellied woodpecker by red-bellied woodpecker, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

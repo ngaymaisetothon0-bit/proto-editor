@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-american-goldfinch"
+name = "Slide American Goldfinch"
+kind = "transition"
+category = "Slide"
+order = 743
+description = "The new shot slides in american goldfinch by american goldfinch, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"
