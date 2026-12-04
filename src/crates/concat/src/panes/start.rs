@@ -49,6 +49,9 @@ pub enum StartMsg {
     OpenChosen(PathBuf),
     OpenRecent(String),
     ForgetRecent(String),
+    /// Delete a project from disk, not just from the list: asks first,
+    /// through the confirmation sheet.
+    DeleteRecent(String),
     /// Show a project's folder in the file manager.
     RevealRecent(String),
     /// What the projects' search field holds now.
@@ -360,6 +363,29 @@ impl StartPane {
                     studio.notify(&error, true);
                 }
                 studio.recents = projects::recents(&studio.host.dirs.config);
+            }
+            StartMsg::DeleteRecent(path) => {
+                // The open project is not deleted: the launch screen only
+                // shows with no session, but the API the window embeds can
+                // hold one, and the window's own is claimed as
+                // Holder::Window when it opens, so the register covers
+                // both. A project open in another process is not in this
+                // register; removing its folder fails on the files it
+                // holds, and that failure is what the delete reports.
+                let name = studio
+                    .recents
+                    .iter()
+                    .find(|recent| projects::same_path(&recent.info.path, &path))
+                    .map(|recent| recent.info.name.clone())
+                    .unwrap_or_else(|| path.clone());
+                if let Some(holder) = studio.host.open_projects.holder(&path) {
+                    studio.notify(
+                        &tf("start.projectIsOpen", &[&name, &holder.to_string()]),
+                        true,
+                    );
+                    return;
+                }
+                studio.confirm = Some(crate::studio::Confirm::DeleteProject { path, name });
             }
             StartMsg::RevealRecent(path) => {
                 if let Err(error) = platform::reveal(&path) {

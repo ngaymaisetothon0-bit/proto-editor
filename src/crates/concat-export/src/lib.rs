@@ -441,6 +441,10 @@ pub struct ExportRequest {
     /// say.
     #[serde(default)]
     pub hdr: bool,
+    /// Audio only: no picture is rendered, and the mixed sound is written
+    /// as a standalone MP3 at `output`. False when a request does not say.
+    #[serde(default)]
+    pub audio_only: bool,
     /// Original timeline origin when rendering a selection moved to zero.
     /// Preserves the global video frame grid and shader clock; audio, clip
     /// clocks and keyframe fractions keep their local timing.
@@ -1174,6 +1178,29 @@ pub fn render_on(
     let silent = directory.join(format!(".{stem}.concat-video.mp4"));
     let mixed = directory.join(format!(".{stem}.concat-audio.m4a"));
     let muxed = directory.join(format!(".{stem}.concat-muxed.mp4"));
+
+    // Audio only: no picture is rendered, and the mixed sound is written
+    // as a standalone MP3. The mix goes to a sibling and is renamed over
+    // the output, the way the video path renames its mux, so a failed
+    // mix leaves no truncated file where the previous export had been.
+    if request.audio_only {
+        if sound.is_empty() {
+            return Err("there is no audio on the timeline to export".to_owned());
+        }
+        let mixed_mp3 = directory.join(format!(".{stem}.concat-audio.mp3"));
+        let result = (|| -> Result<(), String> {
+            reporter.cancelled()?;
+            reporter.emit(0, total_frames, "mixing audio");
+            let mix: Vec<AudioClip> = sound.iter().flat_map(|clip| audio_pieces(clip)).collect();
+            audio::mix_to_mp3(&mix, timeline_end, &mixed_mp3)
+                .map_err(|error| error.to_string())?;
+            reporter.emit(total_frames, total_frames, "mixing audio");
+            std::fs::rename(&mixed_mp3, &output)
+                .map_err(|error| format!("could not write {}: {error}", output.display()))
+        })();
+        let _ = std::fs::remove_file(&mixed_mp3);
+        return result.map(|()| output.to_string_lossy().into_owned());
+    }
 
     // The output path is touched once, by the rename at the end, whichever
     // way the file was made. The mux used to write it directly, and a mux
@@ -2389,6 +2416,7 @@ pub fn preview_plan(
         color_range: concat_media::ColorRange::Limited,
         color_space,
         hdr: false,
+        audio_only: false,
         effect_time_offset: 0.0,
         clips: Vec::new(),
     };
@@ -3135,6 +3163,7 @@ mod tests {
             color_range: concat_media::ColorRange::Limited,
             color_space: ColorSpace::Sdr,
             hdr: false,
+            audio_only: false,
             effect_time_offset: 0.0,
             clips: vec![footage],
         };
@@ -3216,6 +3245,7 @@ mod tests {
             color_range: concat_media::ColorRange::Limited,
             color_space: ColorSpace::Sdr,
             hdr: false,
+            audio_only: false,
             effect_time_offset: 0.0,
             clips: vec![footage],
         };

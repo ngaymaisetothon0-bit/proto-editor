@@ -715,6 +715,7 @@ impl Api {
             bitrate_kbps: 0,
             color_range,
             hdr,
+            audio_only: false,
         };
 
         let project_path = session.path().to_owned();
@@ -1291,6 +1292,7 @@ mod tests {
                     style: None,
                     duration: None,
                     offset_y: None,
+                    effects: None,
                 }),
             }
         );
@@ -1488,6 +1490,7 @@ mod tests {
                 style: None,
                 duration: Some(3.0),
                 offset_y: None,
+                effects: None,
             }),
         }));
         let undone = view(ok(api.dispatch(Request::EditUndo { path: path.clone() })));

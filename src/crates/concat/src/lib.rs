@@ -706,6 +706,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     app.on_start_forget_recent(on_window!(|state, path: SharedString| {
         state.handle(Msg::Start(StartMsg::ForgetRecent(path.to_string())));
     }));
+    app.on_start_delete_recent(on_window!(|state, path: SharedString| {
+        state.handle(Msg::Start(StartMsg::DeleteRecent(path.to_string())));
+    }));
     app.on_start_reveal_recent(on_window!(|state, path: SharedString| {
         state.handle(Msg::Start(StartMsg::RevealRecent(path.to_string())));
     }));
@@ -1912,6 +1915,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     app.on_export_codec_changed(on_window!(|state, index: i32| {
         state.handle(Msg::Export(ExportMsg::CodecChanged(index)));
+    }));
+    app.on_export_format_changed(on_window!(|state, index: i32| {
+        state.handle(Msg::Export(ExportMsg::FormatChanged(index)));
     }));
     app.on_export_hdr_changed(on_window!(|state, on: bool| {
         state.handle(Msg::Export(ExportMsg::HdrChanged(on)));

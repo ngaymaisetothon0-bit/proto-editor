@@ -2278,6 +2278,9 @@ pub enum Confirm {
     RemoveTrack { track_id: String },
     /// Exporting over a file that is already at `path`.
     ReplaceExport { path: String },
+    /// Deleting a project from the launch screen: its folder from disk
+    /// and its entry from the recents list.
+    DeleteProject { path: String, name: String },
     /// Quitting though the project could not be saved, for `error`. A
     /// close that cannot write the project keeps the window, and without
     /// this a disk unplugged, full or read-only made a window that would
@@ -2697,6 +2700,29 @@ impl Studio {
                     crate::panes::export::ExportMsg::Overwrite,
                 ));
             }
+            Some(Confirm::DeleteProject { path, name }) => {
+                // Asked again at the answer: a project can open between
+                // the question and the yes.
+                if let Some(holder) = self.host.open_projects.holder(&path) {
+                    self.notify(
+                        &tf("start.projectIsOpen", &[&name, &holder.to_string()]),
+                        true,
+                    );
+                    return;
+                }
+                match projects::delete(&self.host.dirs.config, &path) {
+                    Ok(()) => {
+                        self.recents = projects::recents(&self.host.dirs.config);
+                        self.notify(&tf("start.projectDeleted", &[&name]), false);
+                    }
+                    Err(error) => {
+                        self.notify(
+                            &tf("start.couldNotDeleteProject", &[&name, &error]),
+                            true,
+                        );
+                    }
+                }
+            }
             Some(Confirm::QuitWithoutSaving { .. }) => {
                 log::warn!("close: quitting without saving, as asked");
                 self.release_project();
@@ -2736,6 +2762,12 @@ impl Studio {
                 title: t("export.replaceFileTitle").into(),
                 message: tf("export.replaceFileMessage", &[path]).into(),
                 action: t("export.replace").into(),
+            },
+            Confirm::DeleteProject { name, .. } => crate::ui::ConfirmData {
+                open: true,
+                title: t("start.deleteProjectTitle").into(),
+                message: tf("start.deleteProjectMessage", &[name]).into(),
+                action: t("common.delete").into(),
             },
             Confirm::QuitWithoutSaving { error } => crate::ui::ConfirmData {
                 open: true,

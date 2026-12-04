@@ -45,6 +45,9 @@ pub struct ExportSpec {
     /// An HDR timeline written as HDR, its own HLG or PQ, rather than
     /// tone-mapped to SDR. Nothing for an SDR timeline.
     pub hdr: bool,
+    /// Audio only: the mixed sound is written as a standalone MP3, and
+    /// no picture is rendered.
+    pub audio_only: bool,
 }
 
 /// One progress report: which frame of how many, in which stage.
@@ -78,6 +81,7 @@ pub fn request(session: &Session, spec: &ExportSpec, titles: Vec<ExportClip>) ->
         color_range: spec.color_range,
         color_space: session.video().color_space,
         hdr: spec.hdr,
+        audio_only: spec.audio_only,
         effect_time_offset: 0.0,
         clips,
     }

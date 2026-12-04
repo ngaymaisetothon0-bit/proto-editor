@@ -130,6 +130,7 @@ impl Consolidation {
             color_range: Default::default(),
             color_space: self.video.color_space,
             hdr,
+            audio_only: false,
             effect_time_offset: start,
             clips,
         }

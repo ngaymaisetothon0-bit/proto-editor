@@ -898,6 +898,9 @@ component PosterCard inherits Pressable {
     callback opened();
     callback forgotten();
     callback revealed();
+    /// Delete the project: its folder from disk, not just from the list.
+    /// Asks first, through the confirmation sheet.
+    callback delete();
 
     property <length> inset: 6px;
     property <bool> actions: root.touchy || root.lit || root.ring || root.project.missing;
@@ -998,6 +1001,12 @@ component PosterCard inherits Pressable {
                 label: I18n.t("start.removeFromList");
                 clicked => { root.forgotten(); }
             }
+
+            if !root.project.missing: PosterAction {
+                glyph: Glyph.trash;
+                label: I18n.t("start.deleteProject");
+                clicked => { root.delete(); }
+            }
         }
     }
 
@@ -1043,6 +1052,7 @@ component ProjectsGrid inherits Rectangle {
     callback opened(path: string);
     callback forgotten(path: string);
     callback revealed(path: string);
+    callback delete(path: string);
 
     property <length> gap: 16px;
     property <length> min-card: 220px;
@@ -1067,6 +1077,7 @@ component ProjectsGrid inherits Rectangle {
         opened => { root.opened(project.path); }
         forgotten => { root.forgotten(project.path); }
         revealed => { root.revealed(project.path); }
+        delete => { root.delete(project.path); }
     }
 }
 
@@ -1078,6 +1089,9 @@ component ProjectRow inherits Pressable {
 
     callback opened();
     callback forgotten();
+    /// Delete the project: its folder from disk, not just from the list.
+    /// Asks first, through the confirmation sheet.
+    callback delete();
 
     label: root.project.name;
     radius: Theme.r;
@@ -1158,6 +1172,23 @@ component ProjectRow inherits Pressable {
 
         // A thumb's target, though the cross is small: the whole square
         // at the row's end takes the press.
+        if !root.project.missing: Rectangle {
+            width: 44px;
+
+            Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                glyph: Glyph.trash;
+                size: 14px;
+                tint: erase.pressed || erase.has-hover ? Theme.fg : Theme.fg-dim;
+            }
+
+            erase := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.delete(); }
+            }
+        }
+
         Rectangle {
             width: 44px;
 
@@ -1613,6 +1644,7 @@ component WideHome inherits Rectangle {
     callback open-recent(path: string);
     callback forget-recent(path: string);
     callback reveal-recent(path: string);
+    callback delete-recent(path: string);
     callback search-edited(query: string);
     callback sort-changed(sort: int);
     callback link(name: string);
@@ -1780,6 +1812,7 @@ component WideHome inherits Rectangle {
                     opened(path) => { root.open-recent(path); }
                     forgotten(path) => { root.forget-recent(path); }
                     revealed(path) => { root.reveal-recent(path); }
+                    delete(path) => { root.delete-recent(path); }
                 }
 
                 // ── learn, under the projects ────────────────────────
@@ -1892,6 +1925,7 @@ component NarrowHome inherits Rectangle {
     callback open-settings();
     callback open-recent(path: string);
     callback forget-recent(path: string);
+    callback delete-recent(path: string);
     callback search-edited(query: string);
     callback link(name: string);
 
@@ -2011,6 +2045,7 @@ component NarrowHome inherits Rectangle {
                 enabled: !root.busy;
                 opened => { root.open-recent(project.path); }
                 forgotten => { root.forget-recent(project.path); }
+                delete => { root.delete-recent(project.path); }
             }
 
             Rectangle { height: 32px; }
@@ -2088,6 +2123,7 @@ export component StartScreen inherits Rectangle {
     callback open-recent(path: string);
     callback forget-recent(path: string);
     callback reveal-recent(path: string);
+    callback delete-recent(path: string);
     callback open-settings();
     callback search-edited(query: string);
     callback sort-changed(sort: int);
@@ -2115,6 +2151,7 @@ export component StartScreen inherits Rectangle {
         open-recent(path) => { root.open-recent(path); }
         forget-recent(path) => { root.forget-recent(path); }
         reveal-recent(path) => { root.reveal-recent(path); }
+        delete-recent(path) => { root.delete-recent(path); }
         search-edited(query) => { root.search-edited(query); }
         sort-changed(sort) => { root.sort-changed(sort); }
         link(name) => { root.link(name); }
@@ -2134,6 +2171,7 @@ export component StartScreen inherits Rectangle {
         open-settings => { root.open-settings(); }
         open-recent(path) => { root.open-recent(path); }
         forget-recent(path) => { root.forget-recent(path); }
+        delete-recent(path) => { root.delete-recent(path); }
         search-edited(query) => { root.search-edited(query); }
         link(name) => { root.link(name); }
     }

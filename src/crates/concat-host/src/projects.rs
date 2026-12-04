@@ -533,6 +533,28 @@ pub fn forget(config: &Path, path: &str) -> Result<(), String> {
     write_recents(config, &entries)
 }
 
+/// Deletes a project folder from disk and forgets it from the list.
+///
+/// A folder already gone is forgotten, not an error: the list is the
+/// thing that matters then. A folder that will not go - open in another
+/// window, read-only, the disk gone - is an error, and the list keeps
+/// its entry, so the project is still there to try again or to open.
+/// The folder is removed first and the list after, so a failure leaves
+/// the entry pointing at a project that is still there.
+pub fn delete(config: &Path, path: &str) -> Result<(), String> {
+    let root = Path::new(path);
+    // A path with no folder name in it is a drive, a root or empty: never
+    // a project, and removing it would be removing everything under it.
+    if root.file_name().is_none() {
+        return Err(format!("{path} is not a project folder"));
+    }
+    if root.exists() {
+        std::fs::remove_dir_all(root)
+            .map_err(|error| format!("could not delete {}: {error}", root.display()))?;
+    }
+    forget(config, path)
+}
+
 fn read_recents(config: &Path) -> Vec<ProjectInfo> {
     // A missing or corrupt list is not an error worth showing anyone; it just
     // means there is no history yet.
@@ -555,8 +577,10 @@ fn write_recents(config: &Path, entries: &[ProjectInfo]) -> Result<(), String> {
 /// Compares paths case-insensitively, because Windows does, and on Windows
 /// with either slash, because a path typed or joined with `/` names the same
 /// folder as the one the file dialog hands back with `\`. A trailing
-/// separator names the same folder too.
-fn same_path(left: &str, right: &str) -> bool {
+/// separator names the same folder too. The window's own definition too:
+/// it tells whether the open project is the one being deleted, and finds
+/// a recent by its folder.
+pub fn same_path(left: &str, right: &str) -> bool {
     fn spelled(path: &str) -> String {
         let path = if cfg!(windows) {
             path.replace('/', "\\")
@@ -697,6 +721,62 @@ mod tests {
         assert!(same_path("D:\\Work\\Film", "d:\\work\\film"));
         assert!(!same_path("D:\\Work\\Film", "D:\\Work\\Other"));
         assert!(same_path("/work/film/", "/work/film"));
+    }
+
+    /// The scratch config and project a delete test works in.
+    fn delete_scratch(name: &str) -> (PathBuf, PathBuf) {
+        let config = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&config);
+        std::fs::create_dir_all(&config).expect("config dir");
+        let root = config.join("Film");
+        std::fs::create_dir_all(&root).expect("project dir");
+        std::fs::write(root.join(MANIFEST), b"{}").expect("writes");
+        (config, root)
+    }
+
+    fn delete_info(path: &Path) -> ProjectInfo {
+        ProjectInfo {
+            path: path.to_string_lossy().into_owned(),
+            name: "Film".into(),
+            width: 1920,
+            height: 1080,
+            rate_num: 30,
+            rate_den: 1,
+            opened_at: 0,
+        }
+    }
+
+    #[test]
+    fn deleting_a_project_removes_its_folder_and_its_entry() {
+        let (config, root) = delete_scratch("concat-delete-test");
+        let info = delete_info(&root);
+        remember(&config, &info).expect("remembers");
+        assert_eq!(recents(&config).len(), 1);
+        delete(&config, &info.path).expect("deletes");
+        assert!(!root.exists());
+        assert!(recents(&config).is_empty());
+        let _ = std::fs::remove_dir_all(&config);
+    }
+
+    #[test]
+    fn deleting_a_folder_already_gone_only_forgets_it() {
+        let (config, root) = delete_scratch("concat-delete-gone-test");
+        let info = delete_info(&root);
+        remember(&config, &info).expect("remembers");
+        std::fs::remove_dir_all(&root).expect("folder goes first");
+        delete(&config, &info.path).expect("a gone folder is forgotten, not an error");
+        assert!(recents(&config).is_empty());
+        let _ = std::fs::remove_dir_all(&config);
+    }
+
+    #[test]
+    fn a_path_with_no_folder_name_is_not_deleted() {
+        let config = std::env::temp_dir().join("concat-delete-root-test");
+        let _ = std::fs::remove_dir_all(&config);
+        std::fs::create_dir_all(&config).expect("config dir");
+        assert!(delete(&config, "/").is_err());
+        assert!(delete(&config, "").is_err());
+        let _ = std::fs::remove_dir_all(&config);
     }
 
     #[cfg(windows)]

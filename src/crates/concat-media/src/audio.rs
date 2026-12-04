@@ -326,9 +326,14 @@ fn mix_graph_from(clips: &[AudioClip], leads: &[f64]) -> Result<String> {
     Ok(chains.join(";"))
 }
 
-/// The sample format the AAC encoder takes, which the graph's last stage
-/// lands on so no conversion happens between them.
+/// The sample format the mix's encoders take - the AAC one and libmp3lame
+/// both - which the graph's last stage lands on so no conversion happens
+/// between them.
 const MIX_FORMAT: Sample = Sample::F32(ffmpeg::util::format::sample::Type::Planar);
+
+/// The bitrate the mixed audio is written at, in bits a second: 192 kbps,
+/// for the AAC file and the MP3 one alike.
+const MIX_BIT_RATE: usize = 192_000;
 
 /// One open input of the mix: its demuxer and decoder, and where in the
 /// graph its frames go.
@@ -369,6 +374,29 @@ impl MixInput {
 ///
 /// Every clip's file must contain an audio stream; see [`mix_graph`].
 pub fn mix_to_file(clips: &[AudioClip], duration: f64, destination: &Path) -> Result<()> {
+    mix_to_file_as(clips, duration, destination, "aac")
+}
+
+/// Mixes `clips` into one MP3 file at `destination`, at [`MIX_BIT_RATE`].
+///
+/// The encoder is libmp3lame, which the linked FFmpeg has only when its
+/// build was made with it. Without it this fails as a missing encoder -
+/// see [`Error::Missing`] - rather than writing a file no player opens.
+/// Every clip's file must contain an audio stream; see [`mix_graph`].
+pub fn mix_to_mp3(clips: &[AudioClip], duration: f64, destination: &Path) -> Result<()> {
+    mix_to_file_as(clips, duration, destination, "libmp3lame")
+}
+
+/// [`mix_to_file`] and [`mix_to_mp3`]: the same mix, written by the
+/// encoder named `encoder_name` at [`MIX_BIT_RATE`]. The graph lands on
+/// [`MIX_FORMAT`], which both encoders take, and the file's container
+/// follows its extension, so the one path writes either.
+fn mix_to_file_as(
+    clips: &[AudioClip],
+    duration: f64,
+    destination: &Path,
+    encoder_name: &str,
+) -> Result<()> {
     ffi::init();
     // A bad chain is refused before any file is opened.
     for clip in clips {
@@ -495,9 +523,9 @@ pub fn mix_to_file(clips: &[AudioClip], duration: f64, destination: &Path) -> Re
         .map_err(|error| ffi::fail("filter graph", destination, error))?;
 
     // The encoder, and the file it writes into.
-    let codec = encoder::find_by_name("aac").ok_or_else(|| Error::Missing {
+    let codec = encoder::find_by_name(encoder_name).ok_or_else(|| Error::Missing {
         what: "encoder",
-        name: "aac".to_owned(),
+        name: encoder_name.to_owned(),
     })?;
     let mut output = ffmpeg::format::output(destination)
         .map_err(|error| ffi::fail("create", destination, error))?;
@@ -512,7 +540,7 @@ pub fn mix_to_file(clips: &[AudioClip], duration: f64, destination: &Path) -> Re
     audio.set_rate(MIX_RATE as i32);
     audio.set_format(MIX_FORMAT);
     audio.set_ch_layout(ChannelLayout::STEREO);
-    audio.set_bit_rate(192_000);
+    audio.set_bit_rate(MIX_BIT_RATE);
     audio.set_time_base(ffmpeg::Rational::new(1, MIX_RATE as i32));
     if global_header {
         audio.set_flags(ffmpeg::codec::Flags::GLOBAL_HEADER);
@@ -608,7 +636,7 @@ pub fn mix_to_file(clips: &[AudioClip], duration: f64, destination: &Path) -> Re
                 // The graph ran dry before the timeline's end: nothing left
                 // to pad from. Break, do not return: the finalisation below
                 // this loop flushes the encoder and writes the trailer, and
-                // an m4a without its trailer cannot be opened by the muxer.
+                // a mix without its trailer cannot be opened by the muxer.
                 Err(ffmpeg::Error::Eof) => break 'mix,
                 Err(error) if ffi::is_again(&error) => break,
                 Err(error) => return Err(ffi::fail("filter output", destination, error)),
@@ -1010,6 +1038,36 @@ mod tests {
                 "{bad:?} should have been refused",
             );
         }
+    }
+
+    /// The MP3 mix writes a file where the linked FFmpeg has libmp3lame,
+    /// and says so as a missing encoder where it does not - never a
+    /// half-written file, and never a panic on the encoder lookup.
+    #[test]
+    fn the_mp3_mix_writes_or_says_the_encoder_is_missing() {
+        let dir = std::env::temp_dir().join("concat-mp3-mix-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let source = dir.join("silence.m4a");
+        silent_aac(&source, 2.0);
+        let clip = clip(source.to_str().expect("utf-8"));
+        let destination = dir.join("out.mp3");
+        match mix_to_mp3(&[clip], 2.0, &destination) {
+            Ok(()) => {
+                assert!(destination.exists());
+                assert!(
+                    std::fs::metadata(&destination).expect("metadata").len() > 0,
+                    "an mp3 is written, not an empty file"
+                );
+            }
+            Err(Error::Missing { what, name }) => {
+                assert_eq!(what, "encoder");
+                assert_eq!(name, "libmp3lame");
+                assert!(!destination.exists());
+            }
+            Err(error) => panic!("the mp3 mix failed another way: {error}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Silence for `seconds`, as the AAC file the mix writes.

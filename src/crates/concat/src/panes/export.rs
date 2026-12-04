@@ -35,6 +35,8 @@ pub enum ExportMsg {
     NameEdited(String),
     RateChanged(i32),
     CodecChanged(i32),
+    /// The output format: Video MP4 (0) or Audio MP3 (1).
+    FormatChanged(i32),
     TenBitChanged(bool),
     /// For an HDR timeline: written HDR (true), or tone-mapped to SDR.
     HdrChanged(bool),
@@ -78,6 +80,9 @@ pub struct ExportPane {
     pub custom: bool,
     /// Index into `VideoCodec::ALL`.
     pub codec: usize,
+    /// Audio only: the mixed sound is written as a standalone MP3, and
+    /// no picture is rendered.
+    pub audio_only: bool,
     pub ten_bit: bool,
     /// An HDR timeline written tone-mapped to SDR rather than as it is.
     pub sdr: bool,
@@ -110,6 +115,7 @@ impl Default for ExportPane {
             rate: 0,
             custom: false,
             codec: 0,
+            audio_only: false,
             ten_bit: false,
             sdr: false,
             bitrate: 8000,
@@ -152,6 +158,7 @@ impl ExportPane {
                     self.codec = index;
                 }
             }
+            ExportMsg::FormatChanged(index) => self.audio_only = index == 1,
             ExportMsg::TenBitChanged(on) => self.ten_bit = on,
             ExportMsg::HdrChanged(on) => self.sdr = !on,
             ExportMsg::BitrateChanged(mbps) => {
@@ -360,6 +367,12 @@ impl ExportPane {
         (video + AUDIO_BPS) * studio.duration().max(1.0) / 8.0
     }
 
+    /// The file's size for an audio-only export: the mixed sound at the
+    /// bitrate the mixer writes, 192 kbps.
+    pub fn audio_size_bytes(&self, studio: &Studio) -> f32 {
+        AUDIO_BPS * studio.duration().max(1.0) / 8.0
+    }
+
     /// The codec the sheet has chosen - HEVC for an HDR file where H.264
     /// was, since H.264 does not carry HDR.
     pub fn codec(&self, studio: &Studio) -> concat_media::VideoCodec {
@@ -370,6 +383,24 @@ impl ExportPane {
         } else {
             codec
         }
+    }
+
+    /// Whether the timeline has sound to export: an audio clip, or a
+    /// video clip, on a track that is not muted. Muting is the track's,
+    /// so this reads the clip's lane. What the engine mixes; a clip whose
+    /// file holds no audio stream is the engine's to refuse, not the
+    /// sheet's to guess at.
+    fn has_audio(studio: &Studio) -> bool {
+        let timeline = studio.timeline();
+        timeline.clips.iter().any(|clip| {
+            (clip.kind == concat_project::model::ClipKind::Audio
+                || clip.kind == concat_project::model::ClipKind::Video)
+                && timeline
+                    .tracks
+                    .iter()
+                    .find(|track| track.id == clip.track_id)
+                    .is_some_and(|track| !track.muted)
+        })
     }
 
     /// Whether the file is written HDR: the timeline is, the sheet was
@@ -407,7 +438,12 @@ impl ExportPane {
         if studio.session.is_none() {
             return;
         }
-        if studio.timeline().clips.is_empty() {
+        if self.audio_only && !Self::has_audio(studio) {
+            self.phase = ExportPhase::Failed;
+            self.message = t("export.nothingAudioExport");
+            return;
+        }
+        if !self.audio_only && studio.timeline().clips.is_empty() {
             self.phase = ExportPhase::Failed;
             self.message = t("export.nothingTimelineExport");
             return;
@@ -420,7 +456,11 @@ impl ExportPane {
             self.message = t("export.nameNeedsToBeAFileName");
             return;
         };
-        let output = format!("{}/{name}.mp4", self.folder.trim_end_matches('/'));
+        let extension = if self.audio_only { "mp3" } else { "mp4" };
+        let output = format!(
+            "{}/{name}.{extension}",
+            self.folder.trim_end_matches('/')
+        );
         // A file already there is replaced once the person has said so:
         // the confirmation sheet asks, and its answer comes back as
         // `Overwrite`. Nothing is written until then; the engine renders
@@ -453,6 +493,7 @@ impl ExportPane {
             // Video range, what every player and every platform expects.
             color_range: ColorRange::Limited,
             hdr: self.hdr(studio),
+            audio_only: self.audio_only,
         };
         let (frame_w, frame_h) = studio.output_size();
         let titles = studio
@@ -473,7 +514,11 @@ impl ExportPane {
         studio.pause();
         self.phase = ExportPhase::Running;
         self.progress = 0.0;
-        self.stage = t("export.renderingVideo");
+        self.stage = if self.audio_only {
+            t("export.mixingAudio")
+        } else {
+            t("export.renderingVideo")
+        };
         self.message.clear();
         self.written.clear();
         self.started_at = Some(std::time::Instant::now());
@@ -516,6 +561,12 @@ impl ExportPane {
         let (width, height) = self.size(studio);
         let (num, den) = self.rate(studio);
         let rate = num as f32 / den as f32;
+        let extension = if self.audio_only { "mp3" } else { "mp4" };
+        let size = if self.audio_only {
+            self.audio_size_bytes(studio)
+        } else {
+            self.size_bytes(studio)
+        };
         let clips = studio.timeline().clips.len();
         let titles = studio
             .timeline()
@@ -530,15 +581,19 @@ impl ExportPane {
             // shows, not the app's own that the export writes into.
             // The name as it will be written: trimmed, as `begin` trims it.
             path: match platform::published_folder() {
-                Some(folder) => format!("{folder}/{}.mp4", self.name.trim()),
+                Some(folder) => format!("{folder}/{}.{extension}", self.name.trim()),
                 None => format!(
-                    "{}/{}.mp4",
+                    "{}/{}.{extension}",
                     self.folder.trim_end_matches('/'),
                     self.name.trim()
                 ),
             }
             .into(),
-            format: format!("{width} × {height} · {rate:.2} fps").into(),
+            format: if self.audio_only {
+                "MP3".into()
+            } else {
+                format!("{width} × {height} · {rate:.2} fps").into()
+            },
             duration: {
                 let whole = studio.duration().max(0.0) as i32;
                 format!("{}:{:02}", whole / 60, whole % 60).into()
@@ -574,6 +629,7 @@ impl ExportPane {
                 details[0] = t("export.timelineSize").into();
                 ModelRc::new(VecModel::from(details))
             },
+            output_kind: if self.audio_only { 1 } else { 0 },
             codec: concat_media::VideoCodec::ALL
                 .iter()
                 .position(|codec| *codec == self.codec(studio))
@@ -594,30 +650,36 @@ impl ExportPane {
             .into(),
             target: self.target_kbps(studio) as f32 / 1000.0,
             encoding: {
-                // "HEVC 10-bit · hardware": the standard, the depth when it
-                // is the deeper one, and whether the platform's own encoder
-                // will be doing it.
-                let codec = self.codec(studio);
-                let mut words = vec![codec.label().to_owned()];
-                if self.deep(studio) {
-                    words.push("10-bit".to_owned());
+                if self.audio_only {
+                    // "MP3 · 192 kbps": the format line's second half, at
+                    // the bitrate the mixer writes.
+                    "192 kbps".to_owned()
+                } else {
+                    // "HEVC 10-bit · hardware": the standard, the depth when it
+                    // is the deeper one, and whether the platform's own encoder
+                    // will be doing it.
+                    let codec = self.codec(studio);
+                    let mut words = vec![codec.label().to_owned()];
+                    if self.deep(studio) {
+                        words.push("10-bit".to_owned());
+                    }
+                    if self.hdr(studio) {
+                        words.push(
+                            match studio.timeline().video.color_space {
+                                concat_project::model::ColorSpace::Pq => "PQ",
+                                _ => "HLG",
+                            }
+                            .to_owned(),
+                        );
+                    }
+                    if codec.hardware_encoded(true, self.deep(studio)) {
+                        words.push(format!("· {}", t("export.hardware")));
+                    }
+                    words.join(" ")
                 }
-                if self.hdr(studio) {
-                    words.push(
-                        match studio.timeline().video.color_space {
-                            concat_project::model::ColorSpace::Pq => "PQ",
-                            _ => "HLG",
-                        }
-                        .to_owned(),
-                    );
-                }
-                if codec.hardware_encoded(true, self.deep(studio)) {
-                    words.push(format!("· {}", t("export.hardware")));
-                }
-                words.join(" ")
             }
             .into(),
-            size_chosen: bytes(self.size_bytes(studio)).into(),
+            size_chosen: bytes(size).into(),
             phase: self.phase,
             progress: self.progress,
             stage: self.stage.as_str().into(),
@@ -632,8 +694,12 @@ impl ExportPane {
                 slint::SharedString::new()
             },
             message: self.message.as_str().into(),
-            done_size: bytes(self.size_bytes(studio)).into(),
-            empty: clips == 0,
+            done_size: bytes(size).into(),
+            empty: if self.audio_only {
+                !Self::has_audio(studio)
+            } else {
+                clips == 0
+            },
         }
     }
 }
