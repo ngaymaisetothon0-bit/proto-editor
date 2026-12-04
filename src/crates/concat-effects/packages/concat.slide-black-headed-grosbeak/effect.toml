@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-black-headed-grosbeak"
+name = "Slide Black-headed Grosbeak"
+kind = "transition"
+category = "Slide"
+order = 786
+description = "The new shot slides in black-headed-grosbeak by black-headed-grosbeak, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

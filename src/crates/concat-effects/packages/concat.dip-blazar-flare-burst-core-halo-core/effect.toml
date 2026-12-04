@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-blazar-flare-burst-core-halo-core"
+name = "Dip to Blazar Flare Burst Core Halo Core"
+kind = "transition"
+category = "Basic"
+order = 801
+description = "The cut dips through the blazar flare burst core halo core, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

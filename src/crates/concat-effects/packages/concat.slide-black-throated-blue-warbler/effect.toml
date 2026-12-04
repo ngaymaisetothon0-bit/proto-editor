@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-black-throated-blue-warbler"
+name = "Slide Black-throated Blue Warbler"
+kind = "transition"
+category = "Slide"
+order = 779
+description = "The new shot slides in black-throated-blue-warbler by black-throated-blue-warbler, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

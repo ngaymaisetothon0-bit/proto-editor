@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-chaffinch"
+name = "Slide Chaffinch"
+kind = "transition"
+category = "Slide"
+order = 747
+description = "The new shot slides in chaffinch by chaffinch, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

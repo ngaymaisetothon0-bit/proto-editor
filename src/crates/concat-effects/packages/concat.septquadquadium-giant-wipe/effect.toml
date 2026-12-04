@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.septquadquadium-giant-wipe"
+name = "Septquadquadium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 815
+description = "A septquadquadium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

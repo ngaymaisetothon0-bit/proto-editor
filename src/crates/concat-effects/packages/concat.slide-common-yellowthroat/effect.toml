@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-common-yellowthroat"
+name = "Slide Common Yellowthroat"
+kind = "transition"
+category = "Slide"
+order = 774
+description = "The new shot slides in common-yellowthroat by common-yellowthroat, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-royal-tern"
+name = "Slide Royal Tern"
+kind = "transition"
+category = "Slide"
+order = 838
+description = "The new shot slides in royal-tern by royal-tern, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

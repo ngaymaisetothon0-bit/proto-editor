@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.septseptunium-dwarf-glitch"
+name = "Septseptunium Dwarf Glitch"
+kind = "transition"
+category = "Glitch"
+order = 835
+description = "A septseptunium dwarf shifts and glitches as the new shot takes over."
+
+[[param]]
+key = "amount"
+label = "Amount"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

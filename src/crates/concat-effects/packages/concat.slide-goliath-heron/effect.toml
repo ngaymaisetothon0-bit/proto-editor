@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-goliath-heron"
+name = "Slide Goliath Heron"
+kind = "transition"
+category = "Slide"
+order = 820
+description = "The new shot slides in goliath-heron by goliath-heron, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

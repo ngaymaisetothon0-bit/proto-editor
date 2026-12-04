@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-barnacle-goose"
+name = "Slide Barnacle Goose"
+kind = "transition"
+category = "Slide"
+order = 827
+description = "The new shot slides in barnacle-goose by barnacle-goose, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

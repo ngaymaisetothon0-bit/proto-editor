@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.septbioctium-giant-wipe"
+name = "Septbioctium Giant Wipe"
+kind = "transition"
+category = "Wipe"
+order = 799
+description = "A septbioctium giant edge expands from the centre as the new shot takes over."
+
+[[param]]
+key = "soft"
+label = "Soft"
+min = 0
+max = 100
+default = 60
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

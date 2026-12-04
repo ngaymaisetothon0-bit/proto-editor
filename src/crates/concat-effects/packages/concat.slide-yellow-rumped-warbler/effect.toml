@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-yellow-rumped-warbler"
+name = "Slide Yellow-rumped Warbler"
+kind = "transition"
+category = "Slide"
+order = 782
+description = "The new shot slides in yellow-rumped-warbler by yellow-rumped-warbler, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

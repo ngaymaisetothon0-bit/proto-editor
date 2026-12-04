@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-great-horned-owl"
+name = "Slide Great Horned Owl"
+kind = "transition"
+category = "Slide"
+order = 793
+description = "The new shot slides in great-horned-owl by great-horned-owl, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

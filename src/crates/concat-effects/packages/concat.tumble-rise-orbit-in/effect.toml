@@ -1,0 +1,21 @@
+format = 2
+
+[effect]
+id = "concat.tumble-rise-orbit-in"
+name = "Tumble Rise Orbit In"
+kind = "effect"
+category = "Motion"
+order = 2444
+description = "The clip tumbles, rises and orbits in, turning end over end as it circles the centre and grows to full size while it floats up into place over the first half-second."
+
+[[param]]
+key = "duration"
+label = "Duration"
+min = 0.1
+max = 2.0
+default = 0.5
+step = 0.1
+unit = "s"
+
+[wgsl]
+entry = "effect.wgsl"

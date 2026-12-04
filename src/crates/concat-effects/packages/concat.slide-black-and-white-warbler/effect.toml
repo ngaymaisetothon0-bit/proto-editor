@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-black-and-white-warbler"
+name = "Slide Black-and-white Warbler"
+kind = "transition"
+category = "Slide"
+order = 780
+description = "The new shot slides in black-and-white-warbler by black-and-white-warbler, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

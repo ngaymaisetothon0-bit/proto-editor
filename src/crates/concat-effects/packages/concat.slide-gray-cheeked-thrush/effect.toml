@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-gray-cheeked-thrush"
+name = "Slide Gray-cheeked Thrush"
+kind = "transition"
+category = "Slide"
+order = 771
+description = "The new shot slides in gray-cheeked-thrush by gray-cheeked-thrush, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

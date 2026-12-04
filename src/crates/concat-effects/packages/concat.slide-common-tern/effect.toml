@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-common-tern"
+name = "Slide Common Tern"
+kind = "transition"
+category = "Slide"
+order = 833
+description = "The new shot slides in common-tern by common-tern, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

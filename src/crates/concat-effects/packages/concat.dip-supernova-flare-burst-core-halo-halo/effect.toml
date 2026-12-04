@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.dip-supernova-flare-burst-core-halo-halo"
+name = "Dip to Supernova Flare Burst Core Halo Halo"
+kind = "transition"
+category = "Basic"
+order = 748
+description = "The cut dips through the supernova flare burst core halo halo, like a soft flash of colour."
+
+[[param]]
+key = "strength"
+label = "Strength"
+min = 0
+max = 100
+default = 80
+step = 1
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-house-wren"
+name = "Slide House Wren"
+kind = "transition"
+category = "Slide"
+order = 754
+description = "The new shot slides in house-wren by house-wren, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

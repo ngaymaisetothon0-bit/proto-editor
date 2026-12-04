@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-red-faced-cormorant"
+name = "Slide Red-faced Cormorant"
+kind = "transition"
+category = "Slide"
+order = 848
+description = "The new shot slides in red-faced-cormorant by red-faced-cormorant, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

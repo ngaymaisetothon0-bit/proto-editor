@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-palm-warbler"
+name = "Slide Palm Warbler"
+kind = "transition"
+category = "Slide"
+order = 781
+description = "The new shot slides in palm-warbler by palm-warbler, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

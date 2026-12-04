@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-caspian-tern"
+name = "Slide Caspian Tern"
+kind = "transition"
+category = "Slide"
+order = 835
+description = "The new shot slides in caspian-tern by caspian-tern, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-barred-owl"
+name = "Slide Barred Owl"
+kind = "transition"
+category = "Slide"
+order = 794
+description = "The new shot slides in barred-owl by barred-owl, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"

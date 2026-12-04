@@ -1,0 +1,22 @@
+format = 2
+
+[effect]
+id = "concat.slide-american-wigeon"
+name = "Slide American Wigeon"
+kind = "transition"
+category = "Slide"
+order = 807
+description = "The new shot slides in american-wigeon by american-wigeon, cell by cell."
+
+[[param]]
+key = "distance"
+label = "Distance"
+min = 50
+max = 150
+default = 100
+step = 5
+unit = "%"
+
+[transition]
+entry = "effect.wgsl"
+fallback = "cross-fade"
