@@ -20,6 +20,11 @@ pollster.workspace = true
 # an effect's probes check them.
 half = "2"
 
+[target.'cfg(target_os = "android")'.dependencies]
+# The offscreen export window's handles, for the Vulkan surface the export
+# opens its adapter through on Android (fix-4 for the black export).
+raw-window-handle = "0.6"
+
 [dev-dependencies]
 # The pass test compiles a real package shader through the catalogue's
 # stitching, so what the test runs is what a package would run.

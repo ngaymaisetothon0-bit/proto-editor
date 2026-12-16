@@ -152,3 +152,7 @@ i-slint-renderer-skia = { path = "patches/i-slint-renderer-skia" }
 # (see patches/README.md, and GGML_BACKEND_DL in build-app.yml). 0.15.0
 # exactly; bump it with whisper-rs, re-applying the change.
 whisper-rs-sys = { path = "patches/whisper-rs-sys" }
+# wgpu-hal's GLES backend, as published, with one change: glGetBufferSubData
+# enabled on GLES 3.0+ (see patches/README.md). 30.0.1 exactly; bump it with
+# wgpu, re-applying the change.
+wgpu-hal = { path = "patches/wgpu-hal" }

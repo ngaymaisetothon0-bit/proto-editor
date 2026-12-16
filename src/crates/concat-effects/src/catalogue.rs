@@ -915,6 +915,11 @@ static CURRENT: RwLock<Option<&'static Catalogue>> = RwLock::new(None);
 pub struct Catalogue {
     packages: Vec<Package>,
     by_id: HashMap<String, usize>,
+    /// The packages that stand in for a retired one, by index: the only
+    /// ones a new package's `[[replaces]]` can clash with, so `add`
+    /// scans these instead of the whole catalogue (12,524 packages
+    /// made the scan quadratic at startup).
+    replacers: Vec<usize>,
 }
 
 impl Catalogue {
@@ -984,23 +989,57 @@ impl Catalogue {
     fn remove(&mut self, id: &str) {
         self.packages.retain(|package| package.id() != id);
         self.by_id.clear();
+        self.replacers.clear();
         for (index, package) in self.packages.iter().enumerate() {
             self.by_id.insert(package.id().to_owned(), index);
             for alias in &package.manifest.effect.aliases {
                 self.by_id.insert(alias.clone(), index);
             }
+            if !package.manifest.replaces.is_empty() {
+                self.replacers.push(index);
+            }
         }
     }
 
-    /// The packages compiled into the binary, and nothing else.
+    /// The packages compiled into the binary, and nothing else. The
+    /// manifests parse on threads of their own - 12,524 of them, one
+    /// after another on the main thread, was the startup freeze - and
+    /// the packages are added in source order, so the catalogue that
+    /// comes out is the one the serial build made.
     fn compiled_in() -> Catalogue {
+        let sources = crate::builtins::BUILTIN_SOURCES;
+        let workers = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .clamp(1, 8);
+        let chunk = sources.len().div_ceil(workers);
+        let parsed: Vec<Result<Package, (&str, Error)>> =
+            std::thread::scope(|scope| {
+                let mut handles = Vec::new();
+                for part in sources.chunks(chunk) {
+                    handles.push(scope.spawn(move || {
+                        part.iter()
+                            .map(|(folder, manifest, fixtures, shader)| {
+                                Package::from_sources(manifest, *fixtures, *shader)
+                                    .map_err(|error| (*folder, error))
+                            })
+                            .collect::<Vec<_>>()
+                    }));
+                }
+                let mut out = Vec::with_capacity(sources.len());
+                for handle in handles {
+                    out.extend(handle.join().expect("catalogue parse thread"));
+                }
+                out
+            });
         let mut catalogue = Catalogue::new();
-        for (folder, manifest, fixtures, shader) in crate::builtins::BUILTIN_SOURCES {
-            let package = Package::from_sources(manifest, *fixtures, *shader)
-                .unwrap_or_else(|error| panic!("built-in package {folder}: {error}"));
+        for (index, result) in parsed.into_iter().enumerate() {
+            let folder = sources[index].0;
+            let package = result
+                .unwrap_or_else(|(folder, error)| panic!("built-in package {folder}: {error}"));
             assert_eq!(
                 package.id(),
-                *folder,
+                folder,
                 "package folder must be named after its id"
             );
             catalogue
@@ -1031,12 +1070,14 @@ impl Catalogue {
                     "`{name}` is already taken by another package"
                 )));
             }
-            if let Some(other) = self.packages.iter().find(|other| {
+            if let Some(other) = self.replacers.iter().find_map(|&index| {
+                let other = &self.packages[index];
                 other
                     .manifest
                     .replaces
                     .iter()
                     .any(|replaced| replaced.names(name))
+                    .then_some(other)
             }) {
                 return Err(refuse(format!(
                     "`{name}` is a retired package `{}` stands in for",
@@ -1057,12 +1098,14 @@ impl Catalogue {
                     self.packages[index].id()
                 )));
             }
-            if let Some(other) = self.packages.iter().find(|other| {
+            if let Some(other) = self.replacers.iter().find_map(|&index| {
+                let other = &self.packages[index];
                 other
                     .manifest
                     .replaces
                     .iter()
                     .any(|theirs| theirs.names(&replaced.id) || replaced.names(&theirs.id))
+                    .then_some(other)
             }) {
                 return Err(refuse(format!(
                     "`{}` already stands in for `{}`",
@@ -1074,6 +1117,9 @@ impl Catalogue {
         let index = self.packages.len();
         for name in names {
             self.by_id.insert(name, index);
+        }
+        if !package.manifest.replaces.is_empty() {
+            self.replacers.push(index);
         }
         self.packages.push(package);
         Ok(())

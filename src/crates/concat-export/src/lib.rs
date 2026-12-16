@@ -42,11 +42,13 @@ use concat_core::timeline::{Clip, ClipId, MediaRef, Timeline, Track, TrackKind, 
 use concat_effects::Catalogue;
 use concat_media::audio::{self, AudioClip};
 use concat_media::{
-    DecodeOptions, Decoder, EncodeOptions, Encoder, FrameSink, FrameSource, RateMode, VideoCodec,
+    DecodeOptions, Decoder, EncodeOptions, Encoder, FrameSink, FrameSource, RateMode,
+    SeekableSource, VideoCodec,
 };
 use concat_project::model::{AppliedFilter, ClipMask, ColorSpace, Cutout};
 use concat_render::{
-    Compositor, FramePlan, PlannedLayer, PlannedTreatment, Transition, WgpuCompositor, plan_frame,
+    Compositor, FramePlan, PendingFrame, PlannedLayer, PlannedTreatment, Transition,
+    WgpuCompositor, plan_frame,
 };
 use concat_vision::{Mapping, MaskStore};
 use serde::Deserialize;
@@ -1643,6 +1645,7 @@ fn render_picture(
     let BuiltTimeline {
         timeline,
         stills,
+        loops,
         decode_sizes,
         tracks,
         treatments,
@@ -1704,6 +1707,14 @@ fn render_picture(
     // through a pool that keeps the reader rolling where it can.
     let sought = concat_media::ReaderPool::with_defaults();
 
+    // The frame submitted last time and not yet collected, with the plan it
+    // was drawn from: collecting it is what overlaps the GPU drawing the
+    // next frame with the CPU encoding this one. The plan is kept so a
+    // frame the device lost can be submitted again on the fresh device.
+    // The copy is cheap - the pictures are shared.
+    let mut pending: Option<PendingFrame> = None;
+    let mut pending_plan: Option<FramePlan> = None;
+
     for index in 0..total_frames {
         reporter.cancelled()?;
 
@@ -1723,10 +1734,11 @@ fn render_picture(
                 // last frame. This path used to drop a failed frame on the
                 // floor, so a reversed or retimed clip whose file had gone
                 // bad exported as a missing layer and nobody was told.
+                let source_time = loop_source_time(&loops, layer.clip, layer.source_time);
                 let frame = sought
                     .frame_at(
                         &layer.media,
-                        layer.source_time,
+                        source_time,
                         decode_width,
                         decode_height,
                         stills.contains(&layer.clip),
@@ -1799,8 +1811,15 @@ fn render_picture(
 
             // A source that has run out contributes nothing rather than
             // aborting the export - a clip trimmed past its media's end is a
-            // mistake in the edit, not a failure of the renderer.
-            if let Some(frame) = decoder.next_frame().map_err(|error| error.to_string())? {
+            // mistake in the edit, not a failure of the renderer. A looping
+            // animation is the exception: it restarts from its first
+            // frame, so a clip longer than one play keeps animating.
+            let mut frame = decoder.next_frame().map_err(|error| error.to_string())?;
+            if frame.is_none() && loops.contains_key(&layer.clip) {
+                decoder.seek(Rational::ZERO).map_err(|error| error.to_string())?;
+                frame = decoder.next_frame().map_err(|error| error.to_string())?;
+            }
+            if let Some(frame) = frame {
                 // The cutout, on the decoded picture before it is placed:
                 // the same frame both compositors then draw.
                 let frame = match cutouts
@@ -1836,10 +1855,12 @@ fn render_picture(
             treatments: Vec::new(),
             output: output_of(request.color_space),
         };
-        // The plan is kept for a second drawing: a frame drawn on a device
-        // that died under it is black, and is drawn again on the device
-        // that takes over. The copy is cheap - the pictures are shared.
-        let mut composed = composite_treated(
+        // Submit this frame, then collect the one before it: the GPU draws
+        // this frame while the CPU encodes the last one. A lost device
+        // makes the collect black, and the frame is drawn again below; the
+        // frame submitted for this instant is discarded with the dead
+        // device, and submitted again on the fresh one.
+        let mut current = composite_treated_pending(
             &mut EffectClock {
                 inner: &mut compositor,
                 offset: effect_offset,
@@ -1848,29 +1869,47 @@ fn render_picture(
             &treatments,
             &transitions,
         );
-        while compositor.lost() {
-            losses += 1;
-            let adapter = compositor.adapter_info();
-            log::error!(
-                "export: the GPU device on {} was lost drawing frame {index} of {total_frames} \
-                 ({:.3}s into the cut); the frame is drawn again on the next device",
-                adapter.name,
-                time.as_f64(),
-            );
-            compositor = recovered(losses, hdr)?;
-            composed = composite_treated(
-                &mut EffectClock {
-                    inner: &mut compositor,
-                    offset: effect_offset,
-                },
-                frame_plan.clone(),
-                &treatments,
-                &transitions,
-            );
+        if let Some(previous) = pending.take() {
+            let previous_plan = pending_plan.take().expect("a pending frame keeps its plan");
+            let mut composed = previous.collect();
+            while compositor.lost() {
+                losses += 1;
+                let adapter = compositor.adapter_info();
+                log::error!(
+                    "export: the GPU device on {} was lost drawing frame {} of {total_frames} \
+                     ({:.3}s into the cut); the frame is drawn again on the next device",
+                    adapter.name,
+                    index - 1,
+                    previous_plan.time.as_f64(),
+                );
+                compositor = recovered(losses, hdr)?;
+                composed = composite_treated(
+                    &mut EffectClock {
+                        inner: &mut compositor,
+                        offset: effect_offset,
+                    },
+                    previous_plan.clone(),
+                    &treatments,
+                    &transitions,
+                );
+                // The frame for this instant was submitted to the device
+                // that died; submit it again on the one that takes over.
+                current = composite_treated_pending(
+                    &mut EffectClock {
+                        inner: &mut compositor,
+                        offset: effect_offset,
+                    },
+                    frame_plan.clone(),
+                    &treatments,
+                    &transitions,
+                );
+            }
+            encoder
+                .write_frame(&composed)
+                .map_err(|error| error.to_string())?;
         }
-        encoder
-            .write_frame(&composed)
-            .map_err(|error| error.to_string())?;
+        pending = Some(current);
+        pending_plan = Some(frame_plan);
 
         // Retire decoders whose clip has finished, so a long timeline does not
         // hold an ffmpeg process open for every clip it has ever passed.
@@ -1881,6 +1920,37 @@ fn render_picture(
             reporter.emit(index, total_frames, "rendering");
             said = std::time::Instant::now();
         }
+    }
+
+    // The last frame, submitted on the final pass and never collected: it
+    // is the only one left to encode.
+    if let Some(last) = pending.take() {
+        let last_plan = pending_plan.take().expect("a pending frame keeps its plan");
+        let mut composed = last.collect();
+        while compositor.lost() {
+            losses += 1;
+            let adapter = compositor.adapter_info();
+            log::error!(
+                "export: the GPU device on {} was lost drawing frame {} of {total_frames} \
+                 ({:.3}s into the cut); the frame is drawn again on the next device",
+                adapter.name,
+                total_frames - 1,
+                last_plan.time.as_f64(),
+            );
+            compositor = recovered(losses, hdr)?;
+            composed = composite_treated(
+                &mut EffectClock {
+                    inner: &mut compositor,
+                    offset: effect_offset,
+                },
+                last_plan.clone(),
+                &treatments,
+                &transitions,
+            );
+        }
+        encoder
+            .write_frame(&composed)
+            .map_err(|error| error.to_string())?;
     }
 
     encoder.finish().map_err(|error| error.to_string())
@@ -1939,6 +2009,18 @@ impl Compositor for EffectClock<'_> {
             layer.clip_start += self.offset;
         }
         self.inner.render(&shifted)
+    }
+
+    fn render_pending(&mut self, plan: &FramePlan) -> PendingFrame {
+        if self.offset == Rational::ZERO {
+            return self.inner.render_pending(plan);
+        }
+        let mut shifted = plan.clone();
+        shifted.time += self.offset;
+        for layer in &mut shifted.layers {
+            layer.clip_start += self.offset;
+        }
+        self.inner.render_pending(&shifted)
     }
 
     fn combine(
@@ -2002,6 +2084,47 @@ fn composite_treated(
         })
         .collect();
     compositor.render(&plan)
+}
+
+/// Draws `plan` with every treatment live at its instant applied to the
+/// stack beneath its track, and submits it without waiting for the pixels:
+/// the pending twin of [`composite_treated`], for the export's pipelined
+/// loop. A packaged transition live at this instant is drawn synchronously
+/// - it combines two finished frames, and there is nothing to overlap
+/// with - and comes back `Ready`.
+fn composite_treated_pending(
+    compositor: &mut dyn Compositor,
+    mut plan: FramePlan,
+    treatments: &[Treatment],
+    transitions: &[TransitionSpan],
+) -> PendingFrame {
+    let time = plan.time;
+    let treated_now = treatments.iter().any(|treatment| treatment.covers(time));
+    if !treated_now
+        && let Some(span) = transitions.iter().find(|span| span.covers(time))
+        && let Some(frame) = combine_transition(compositor, &plan, span)
+    {
+        return PendingFrame::Ready(frame);
+    }
+
+    let mut live: Vec<&Treatment> = treatments
+        .iter()
+        .filter(|treatment| treatment.covers(time))
+        .collect();
+    if live.is_empty() {
+        plan.treatments.clear();
+        return compositor.render_pending(&plan);
+    }
+    live.sort_by_key(|treatment| treatment.track);
+    plan.treatments = live
+        .iter()
+        .map(|treatment| PlannedTreatment {
+            track: treatment.track,
+            effects: treatment.passes_at(time),
+            strength: treatment.strength_at(time),
+        })
+        .collect();
+    compositor.render_pending(&plan)
 }
 
 /// The two pictures a packaged transition combines: the outgoing stack,
@@ -2227,6 +2350,24 @@ pub fn preview_sources(
 /// level that covers the output, so the cached picture is the file's and
 /// no knob invalidates it. `proxy` reads the file's stand-in where it has
 /// one: for a picture that is moving, never for the paused monitor.
+/// The source time a looping animation is read at: its playhead
+/// wrapped into one play of the file, so a clip longer than the
+/// animation keeps animating instead of freezing on its last frame.
+/// A clip that does not loop reads at its own time. The floor-based
+/// wrap also holds for a reversed clip, whose offset runs negative.
+fn loop_source_time(
+    loops: &std::collections::HashMap<ClipId, (Rational, Rational)>,
+    clip: ClipId,
+    source_time: Rational,
+) -> Rational {
+    let Some((duration, source_start)) = loops.get(&clip).copied() else {
+        return source_time;
+    };
+    let offset = source_time - source_start;
+    let wraps = (offset / duration).floor();
+    source_start + offset - duration * Rational::from_int(wraps)
+}
+
 fn frame_request(
     plan: &PreviewPlan,
     layer: &concat_render::PlannedLayer,
@@ -2234,7 +2375,11 @@ fn frame_request(
     still: bool,
     proxy: bool,
 ) -> concat_media::FrameRequest {
-    concat_media::FrameRequest::new(&layer.media, layer.source_time, width, height)
+    // A looping animation reads at its playhead wrapped into one
+    // play; every pool path - preview, moments, prefetch - comes
+    // through here, so one wrap covers them all.
+    let source_time = loop_source_time(&plan.built.loops, layer.clip, layer.source_time);
+    concat_media::FrameRequest::new(&layer.media, source_time, width, height)
         .covering(plan.width.max(width), plan.height.max(height))
         .as_still(still)
         .from_proxy(proxy)
@@ -2258,6 +2403,7 @@ pub fn preview_sources_of(
     let BuiltTimeline {
         timeline,
         stills,
+        loops: _,
         decode_sizes,
         tracks,
         treatments,

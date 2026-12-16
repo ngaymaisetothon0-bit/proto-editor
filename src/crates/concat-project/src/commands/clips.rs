@@ -835,8 +835,28 @@ fn ripple_room_for(timeline: &mut Timeline, track_id: &str, start: f64, media: &
 fn clip_length(media: &MediaItem) -> f64 {
     match media.kind {
         MediaKind::Image => DEFAULT_IMAGE_DURATION,
+        // An animated image shorter than the standard hold gets the
+        // hold: a 0.8 s GIF sticker lands as a 5 s clip that loops,
+        // the way a still sticker does, instead of a sub-second
+        // flash. A longer animation keeps its own length.
+        MediaKind::Video if is_animated_image(media) => media
+            .duration
+            .unwrap_or(UNKNOWN_DURATION)
+            .max(DEFAULT_IMAGE_DURATION),
         _ => media.duration.unwrap_or(UNKNOWN_DURATION),
     }
+}
+
+/// A looping animation file: WebP or GIF, which the probe already
+/// reports as Video when it runs for more than a frame and a half.
+fn is_animated_image(media: &MediaItem) -> bool {
+    let extension = media
+        .path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    matches!(extension.as_str(), "webp" | "gif")
 }
 
 /// The lowest track with nothing occupying `[start, start + duration)`.

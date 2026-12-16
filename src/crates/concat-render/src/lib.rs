@@ -28,7 +28,10 @@ mod reference;
 mod transitions;
 
 pub use compositor::Compositor;
+pub use gpu::PendingFrame;
 pub use gpu::WgpuCompositor;
+#[cfg(target_os = "android")]
+pub use gpu::set_offscreen_window;
 pub use metrics::ssim;
 pub use plan::{
     Backdrop, Crop, FramePlan, Geometry, PlannedLayer, PlannedTreatment, Shading, Transition, Warp,

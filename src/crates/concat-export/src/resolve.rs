@@ -147,6 +147,11 @@ pub(crate) struct BuiltTimeline {
     pub(crate) timeline: Timeline,
     /// Clips that are stills: one-frame streams, decoded looping.
     pub(crate) stills: std::collections::HashSet<ClipId>,
+    /// Clips that are looping animations: a video clip whose file is
+    /// an animated image (WebP or GIF), with the file's length and
+    /// where the clip starts in it - the playhead wraps into one
+    /// play instead of running past the file's end.
+    pub(crate) loops: std::collections::HashMap<ClipId, (Rational, Rational)>,
     /// Contain-fitted decode size per clip, where the source's size is known.
     pub(crate) decode_sizes: HashMap<ClipId, (u32, u32)>,
     /// Each picture's track, so a treatment knows what lies beneath it.
@@ -266,6 +271,7 @@ pub(crate) fn build_timeline(
 ) -> BuiltTimeline {
     let mut timeline = Timeline::new(request.width, request.height, rate);
     let mut stills = std::collections::HashSet::new();
+    let mut loops: HashMap<ClipId, (Rational, Rational)> = HashMap::new();
     let mut decode_sizes: HashMap<ClipId, (u32, u32)> = HashMap::new();
     let mut tracks_of: HashMap<ClipId, usize> = HashMap::new();
     let mut treatments: Vec<Treatment> = Vec::new();
@@ -343,6 +349,30 @@ pub(crate) fn build_timeline(
             if clip.kind == ClipKind::Image {
                 stills.insert(id);
             }
+            // A looping animation: a video clip whose file is an
+            // animated image (WebP or GIF) repeats its file for as
+            // long as the clip runs, instead of playing once and
+            // then vanishing or freezing on its last frame. The
+            // duration is the file's own, so a clip stretched past
+            // one play wraps into the next.
+            if clip.kind == ClipKind::Video {
+                let extension = clip
+                    .path
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if matches!(extension.as_str(), "webp" | "gif") {
+                    if let (Some(duration), Some(source_start)) = (
+                        clip.media_duration.and_then(Rational::approximate),
+                        Rational::approximate(clip.source_start),
+                    ) {
+                        if duration > Rational::ZERO {
+                            loops.insert(id, (duration, source_start));
+                        }
+                    }
+                }
+            }
             let planned = planned_geometry(clip);
             let steadied = StabilizeJob::of(clip);
             if let Some(size) = fitted_size(request, clip, planned.is_some()) {
@@ -399,6 +429,7 @@ pub(crate) fn build_timeline(
     BuiltTimeline {
         timeline,
         stills,
+        loops,
         decode_sizes,
         tracks: tracks_of,
         treatments,

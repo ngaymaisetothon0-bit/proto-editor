@@ -65,6 +65,11 @@ pub struct Monitor {
     early: Arc<Mutex<Vec<PathBuf>>>,
     #[cfg(feature = "gpu")]
     gpu: Option<Arc<Mutex<concat_render::WgpuCompositor>>>,
+    /// The window's adapter, kept so work off the monitor's thread can
+    /// open a device of its own on it - the export, where the window's
+    /// queue must not be shared. None without a GPU here.
+    #[cfg(feature = "gpu")]
+    adapter: Option<wgpu::Adapter>,
 }
 
 /// One kept plan and what it was built for.
@@ -96,6 +101,8 @@ impl Monitor {
             early: Arc::new(Mutex::new(Vec::new())),
             #[cfg(feature = "gpu")]
             gpu: None,
+            #[cfg(feature = "gpu")]
+            adapter: None,
         }
     }
 
@@ -103,7 +110,7 @@ impl Monitor {
     /// [`Monitor::texture_of`] yields textures the window shows as they
     /// are.
     #[cfg(feature = "gpu")]
-    pub fn with_gpu(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+    pub fn with_gpu(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Self {
         Self {
             pool: Arc::clone(crate::scheduler().pool()),
             plan: Arc::new(Mutex::new(None)),
@@ -111,6 +118,7 @@ impl Monitor {
             gpu: Some(Arc::new(Mutex::new(
                 concat_render::WgpuCompositor::with_device(device, queue),
             ))),
+            adapter: Some(adapter),
         }
     }
 
@@ -150,6 +158,39 @@ impl Monitor {
         let gpu = self.gpu.as_ref()?;
         let gpu = gpu.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         (gpu.adapter_info().backend != wgpu::Backend::Vulkan).then(|| gpu.sibling())
+    }
+
+    /// A compositor for the export on a fresh device on the window's
+    /// adapter, where [`Monitor::off_thread`] says none - on Vulkan, whose
+    /// queue the window submits to from its own thread (#324). The new
+    /// device has a queue of its own, so it never races the window's, and
+    /// it needs no new instance: on Android a headless instance finds no
+    /// adapter at all, and the export falls to GLES, whose readback hands
+    /// back black - or hangs on it. None without a GPU here, or where the
+    /// adapter would not open another device.
+    #[cfg(feature = "gpu")]
+    pub fn export_compositor(&self) -> Option<concat_render::WgpuCompositor> {
+        let adapter = self.adapter.as_ref()?;
+        concat_render::WgpuCompositor::on_adapter(adapter)
+    }
+
+    /// A compositor for the export on a Vulkan device opened through the
+    /// offscreen `SurfaceTexture` window (Android only) — or `None` where
+    /// no window is registered, or where that path finds no Vulkan adapter.
+    /// The export prefers this over [`Monitor::off_thread`]: the window's
+    /// GLES sibling hands back black frames on readback (wgpu-hal's Fake
+    /// map), while Vulkan reads back. None everywhere else, so the chain
+    /// in the export is unchanged off Android.
+    #[cfg(feature = "gpu")]
+    pub fn offscreen_compositor(&self) -> Option<concat_render::WgpuCompositor> {
+        #[cfg(target_os = "android")]
+        {
+            concat_render::WgpuCompositor::on_offscreen_window()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            None
+        }
     }
 
     /// Whether frames can be composited on the GPU.

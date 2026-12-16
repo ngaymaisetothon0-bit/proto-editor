@@ -40,6 +40,76 @@ use concat_core::timeline::Blend;
 use crate::compositor::Compositor;
 use crate::plan::{FramePlan, Geometry, PlannedLayer, PlannedTreatment, Shading};
 
+/// The offscreen `ANativeWindow` for the export, on Android.
+///
+/// Set once by `concat-android` at startup from a `SurfaceTexture` it
+/// creates for the export alone — never the window Skia draws the monitor
+/// on, which is already in use and cannot take a second Vulkan surface
+/// (fix-2). A headless Vulkan instance on Android enumerates no adapters
+/// at all, so the export falls to GLES, whose readback hands back black
+/// frames — or hangs on them (wgpu-hal's Fake map). With this window the
+/// export opens a Vulkan adapter that can present to it, and the readback
+/// works. Kept alive by `concat-android` for the process, so the pointer
+/// stays valid; null until it is registered.
+#[cfg(target_os = "android")]
+static OFFSCREEN_WINDOW: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
+    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+/// Registers the offscreen `ANativeWindow` the export opens its Vulkan
+/// adapter through. Called once by `concat-android` at startup; a null
+/// pointer unregisters it.
+#[cfg(target_os = "android")]
+pub fn set_offscreen_window(window: *mut std::ffi::c_void) {
+    OFFSCREEN_WINDOW.store(window, std::sync::atomic::Ordering::Release);
+    log::info!("compositor: offscreen export window registered: {window:p}");
+}
+
+/// The offscreen window as a pair of raw handles, for the Vulkan surface
+/// the export opens its adapter through. Only the pointer: the window
+/// itself is owned by `concat-android`, which keeps it alive for the
+/// process.
+#[cfg(target_os = "android")]
+struct OffscreenWindow {
+    window: *mut std::ffi::c_void,
+}
+
+// SAFETY: the pointer is only ever read — never written through — and the
+// `ANativeWindow` it names is kept alive by `concat-android` for the
+// process, so moving it across threads and sharing it between them is
+// sound.
+#[cfg(target_os = "android")]
+unsafe impl Send for OffscreenWindow {}
+#[cfg(target_os = "android")]
+unsafe impl Sync for OffscreenWindow {}
+
+#[cfg(target_os = "android")]
+impl raw_window_handle::HasDisplayHandle for OffscreenWindow {
+    fn display_handle(
+        &self,
+    ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
+        Ok(raw_window_handle::DisplayHandle::android())
+    }
+}
+
+#[cfg(target_os = "android")]
+impl raw_window_handle::HasWindowHandle for OffscreenWindow {
+    fn window_handle(
+        &self,
+    ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
+        let window = std::ptr::NonNull::new(self.window)
+            .ok_or(raw_window_handle::HandleError::Unavailable)?;
+        // SAFETY: only wraps the pointer; the `ANativeWindow` is kept alive
+        // by `concat-android` for the process, so it outlives any surface.
+        Ok(unsafe {
+            raw_window_handle::WindowHandle::borrow_raw(
+                raw_window_handle::RawWindowHandle::AndroidNdk(
+                    raw_window_handle::AndroidNdkWindowHandle::new(window),
+                ),
+            )
+        })
+    }
+}
+
 /// Bytes per row must be a multiple of this for a texture-to-buffer copy.
 const ROW_ALIGN: usize = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
 
@@ -660,13 +730,164 @@ const REVEAL_CACHE: usize = 64;
 /// under the byte budget for as long as none of them is a megabyte.
 const POOL_TEXTURES: usize = 1024;
 
-/// The reusable output target and its readback buffer, for one output size.
+/// How many readback buffers a target keeps: the one being read, the one
+/// being written, and one spare so a late collect never waits on either.
+/// The export pipelines one frame behind (submit N+1, collect N), so two
+/// in flight is the most it ever holds; the third is headroom.
+const STAGING_RING: usize = 3;
+
+/// The reusable output target and its readback buffers, for one output size.
 struct Target {
     width: u32,
     height: u32,
     texture: wgpu::Texture,
-    staging: wgpu::Buffer,
+    staging: Vec<wgpu::Buffer>,
+    /// The next ring slot a copy goes into; see `WgpuCompositor::claim_slot`.
+    next: usize,
     padded_row: usize,
+}
+
+/// A frame drawn and submitted, whose pixels are not yet read back: the
+/// GPU keeps working while the caller encodes the frame before it.
+/// `collect` waits for the pixels and hands the frame back.
+pub enum PendingFrame {
+    /// A frame already drawn: `collect` hands it straight back.
+    Ready(Frame),
+    /// A frame submitted to the GPU, not yet read back.
+    Pending {
+        /// The map's answer, sent by the callback `map_async` was given.
+        mapped: std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
+        /// The ring slot the copy went into: its own buffer, so a later
+        /// submit does not clobber it while it is still unread.
+        staging: wgpu::Buffer,
+        /// The submission the copy went in with: `collect` waits only for
+        /// this one, not for the frame submitted after it, or the pipeline
+        /// would stall on every frame.
+        submission: wgpu::SubmissionIndex,
+        /// The frame's width, in pixels.
+        width: u32,
+        /// The frame's height, in pixels.
+        height: u32,
+        /// A row's stride in the staging buffer, in bytes: the rows are
+        /// padded to the device's alignment.
+        padded_row: usize,
+        /// Sixteen-bit integers for an HDR file, eight bits for an SDR one.
+        deep: bool,
+        /// What the deep frame's values mean; see `concat_core::frame::Signal`.
+        output: concat_core::frame::Signal,
+        /// The device the copy was submitted to, for the wait in `collect`.
+        device: wgpu::Device,
+        /// How many errors the device has reported that no scope caught;
+        /// see `WgpuCompositor::uncaught`.
+        uncaught: std::sync::Arc<std::sync::atomic::AtomicU64>,
+        /// What `uncaught` read when the frame was submitted: a frame
+        /// drawn while the device reported an error is a failed frame.
+        uncaught_at_submit: u64,
+        /// The compositor's shared dead flag:  marks it when the
+        /// device did not deliver the pixels.
+        dead: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    },
+}
+
+impl PendingFrame {
+    /// The frame's pixels: waits for the device, maps the staging buffer
+    /// and copies the rows out. A frame the device did not deliver comes
+    /// back black, and marks the compositor dead through the shared flag,
+    /// so the caller answers the next frame from the CPU reference instead
+    /// of waiting on a lost device again. The copy mirrors
+    /// [`WgpuCompositor::read_back`]; the two must stay in step.
+    pub fn collect(self) -> Frame {
+        match self {
+            PendingFrame::Ready(frame) => frame,
+            PendingFrame::Pending {
+                mapped,
+                staging,
+                submission,
+                width,
+                height,
+                padded_row,
+                deep,
+                output,
+                device,
+                uncaught,
+                uncaught_at_submit,
+                dead,
+            } => {
+                let slice = staging.slice(..);
+                if device
+                    .poll(wgpu::PollType::Wait {
+                        timeout: Some(DEVICE_WAIT),
+                        submission_index: Some(submission),
+                    })
+                    .is_err()
+                {
+                    log::error!(
+                        "GPU readback: the device did not finish the frame within {DEVICE_WAIT:?}"
+                    );
+                    dead.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return Frame::transparent(width, height);
+                }
+                match mapped.try_recv() {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {
+                        log::error!("GPU readback: the frame's buffer would not map: {error}");
+                        dead.store(true, std::sync::atomic::Ordering::Relaxed);
+                        return Frame::transparent(width, height);
+                    }
+                    Err(_) => {
+                        log::error!("GPU readback: the device finished without answering the map");
+                        dead.store(true, std::sync::atomic::Ordering::Relaxed);
+                        return Frame::transparent(width, height);
+                    }
+                }
+                if uncaught.load(std::sync::atomic::Ordering::Relaxed) > uncaught_at_submit {
+                    staging.unmap();
+                    dead.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return Frame::transparent(width, height);
+                }
+                if deep {
+                    // Sixteen-bit integers, opaque already: the rows as they are.
+                    let row_bytes = width as usize * 8;
+                    let mut pixels = vec![0u8; row_bytes * height as usize];
+                    {
+                        let Some(data) = slice.get_mapped_range().ok() else {
+                            dead.store(true, std::sync::atomic::Ordering::Relaxed);
+                            return Frame::transparent(width, height);
+                        };
+                        for row in 0..height as usize {
+                            let from = &data[row * padded_row..row * padded_row + row_bytes];
+                            pixels[row * row_bytes..(row + 1) * row_bytes].copy_from_slice(from);
+                        }
+                    }
+                    staging.unmap();
+                    Frame::from_rgba64(width, height, pixels, output)
+                        .unwrap_or_else(|| Frame::transparent(width, height))
+                } else {
+                    let mut frame = Frame::transparent(width, height);
+                    {
+                        // A range that will not map is a failed map, as above.
+                        let Some(data) = slice.get_mapped_range().ok() else {
+                            dead.store(true, std::sync::atomic::Ordering::Relaxed);
+                            return Frame::transparent(width, height);
+                        };
+                        let row_bytes = width as usize * 4;
+                        let pixels = frame.pixels_mut();
+                        for row in 0..height as usize {
+                            let from = &data[row * padded_row..row * padded_row + row_bytes];
+                            pixels[row * row_bytes..(row + 1) * row_bytes].copy_from_slice(from);
+                        }
+                        // The output goes to a screen or an encoder; neither has anything
+                        // to show through, and blending may have left alpha short of one.
+                        for pixel in pixels.chunks_exact_mut(4) {
+                            pixel[3] = 255;
+                        }
+                    }
+                    staging.unmap();
+                    frame
+                }
+            }
+        }
+    }
 }
 
 /// Presentable output textures, in a ring: the window may still be
@@ -821,7 +1042,9 @@ pub struct WgpuCompositor {
     /// Set when a readback fails - a lost or reset device. The compositor
     /// then answers every composite from the CPU reference instead: slower,
     /// always correct, and never a panic in the middle of an export.
-    dead: bool,
+    /// Shared with a pending frame (`PendingFrame`), so a collect that
+    /// finds the device lost can mark it without borrowing the compositor.
+    dead: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The format everything is drawn in: [`WORK`], or [`WORK_FALLBACK`] on
     /// a device that cannot draw into it.
     work: wgpu::TextureFormat,
@@ -887,10 +1110,52 @@ impl WgpuCompositor {
     /// software - or software alone - or `None` when none of them opens a
     /// device.
     fn on_backends(backends: wgpu::Backends, software_only: bool) -> Option<Self> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends,
-            ..wgpu::InstanceDescriptor::new_without_display_handle()
-        });
+        // On Android the Vulkan driver is often not conformant
+        // (`conformance_version.major == 0`), and wgpu hides such an adapter
+        // unless this flag is set; without it the export finds no Vulkan
+        // adapter at all and falls to GLES. The GLES readback works since
+        // the wgpu-hal patch (fix-5) enables `GET_BUFFER_SUB_DATA` on
+        // GLES 3.0; before it, the readback handed back black - or hung.
+        // See `expose_adapter` in wgpu-hal.
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        desc.backends = backends;
+        #[cfg(target_os = "android")]
+        {
+            desc.flags |= wgpu::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER;
+        }
+        let instance = wgpu::Instance::new(desc);
+        // On Android a headless instance enumerates no Vulkan adapter at
+        // all — the driver only shows itself once a surface exists — so the
+        // export falls to GLES. The offscreen window, a `SurfaceTexture`
+        // `concat-android` made for the export alone, gives the adapter
+        // request a surface to present to, which is what makes the Vulkan
+        // driver enumerate. Tried first; the headless path is kept as the
+        // fallback, so a surface that cannot open still exports as before
+        // (on GLES) rather than not at all.
+        #[cfg(target_os = "android")]
+        let surface = Self::offscreen_surface(&instance);
+        #[cfg(target_os = "android")]
+        if surface.is_some() {
+            if let Some(compositor) =
+                Self::try_backends(&instance, backends, software_only, surface.as_ref())
+            {
+                return Some(compositor);
+            }
+            log::info!("compositor: offscreen surface found no adapter; trying headless");
+        }
+        Self::try_backends(&instance, backends, software_only, None)
+    }
+
+    /// A compositor on the best adapter among `backends`, hardware before
+    /// software - or software alone - asking for an adapter that can present
+    /// to `surface` where one is given, or `None` when none of them opens a
+    /// device.
+    fn try_backends(
+        instance: &wgpu::Instance,
+        backends: wgpu::Backends,
+        software_only: bool,
+        surface: Option<&wgpu::Surface<'_>>,
+    ) -> Option<Self> {
         let choices: &[bool] = if software_only {
             &[true]
         } else {
@@ -901,6 +1166,7 @@ impl WgpuCompositor {
                 match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                     power_preference: wgpu::PowerPreference::HighPerformance,
                     force_fallback_adapter: software,
+                    compatible_surface: surface,
                     ..Default::default()
                 })) {
                     Ok(adapter) => adapter,
@@ -912,62 +1178,140 @@ impl WgpuCompositor {
                         return None;
                     }
                 };
-            let info = adapter.get_info();
-            let (device, queue) =
-                match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                    label: Some("concat compositor"),
-                    required_limits: limits_for(&adapter.limits()),
-                    ..Default::default()
-                })) {
-                    Ok(opened) => opened,
-                    // Said, since the person sees only that nothing could draw:
-                    // which adapter refused, on which API, and why (#312).
-                    Err(error) => {
-                        log::warn!(
-                            "compositor: {} ({:?}, {:?}) would not open a device: {error}",
-                            info.name,
-                            info.device_type,
-                            info.backend
-                        );
-                        return None;
-                    }
-                };
-            let work = work_format(&adapter);
-            if work != WORK {
-                log::warn!(
-                    "compositor: {} cannot draw into {WORK:?}; drawing in {work:?}, which clips \
-                     light above white and colours outside Rec. 709",
-                    info.name
-                );
-            }
-            // The reason, when it dies, in the log: see the window's device.
-            let name = info.name;
-            let lost = name.clone();
-            device.set_device_lost_callback(move |reason, message| {
-                log::error!(
-                    "the compositor's GPU device on {lost} was lost ({reason:?}): {message}"
-                );
-            });
-            // An error no scope caught - a texture past the device's limit,
-            // a buffer the driver refused - is wgpu's to handle, and its
-            // default handler panics the thread it is on: the export's, or
-            // the preview's. Logged instead, the thread goes on; the
-            // pipelines' own error scopes (`run_stages`) still catch what
-            // they catch. Counted as well, so a composite drawn under one is
-            // known to be wrong and is not handed to an encoder as a good
-            // frame (see `Compositor::render`).
-            let uncaught = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-            let counted = std::sync::Arc::clone(&uncaught);
-            device.on_uncaptured_error(std::sync::Arc::new(move |error: wgpu::Error| {
-                counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                log::error!("the compositor's GPU device on {name} reported an error: {error}");
-            }));
-            let mut compositor = Self::drawing_in(device, queue, work);
-            compositor.uncaught = uncaught;
-            Some(compositor)
+            Self::on_opened(&adapter)
         })
     }
 
+    /// A compositor on a fresh device on `adapter`, with the device-lost
+    /// and uncaught-error handlers an export relies on. None when the
+    /// adapter would not open a device.
+    fn on_opened(adapter: &wgpu::Adapter) -> Option<Self> {
+        let info = adapter.get_info();
+        let (device, queue) =
+            match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("concat compositor"),
+                required_limits: limits_for(&adapter.limits()),
+                ..Default::default()
+            })) {
+                Ok(opened) => opened,
+                // Said, since the person sees only that nothing could draw:
+                // which adapter refused, on which API, and why (#312).
+                Err(error) => {
+                    log::warn!(
+                        "compositor: {} ({:?}, {:?}) would not open a device: {error}",
+                        info.name,
+                        info.device_type,
+                        info.backend
+                    );
+                    return None;
+                }
+            };
+        let work = work_format(adapter);
+        if work != WORK {
+            log::warn!(
+                "compositor: {} cannot draw into {WORK:?}; drawing in {work:?}, which clips \
+                 light above white and colours outside Rec. 709",
+                info.name
+            );
+        }
+        // The reason, when it dies, in the log: see the window's device.
+        let name = info.name;
+        let lost = name.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            log::error!(
+                "the compositor's GPU device on {lost} was lost ({reason:?}): {message}"
+            );
+        });
+        // An error no scope caught - a texture past the device's limit,
+        // a buffer the driver refused - is wgpu's to handle, and its
+        // default handler panics the thread it is on: the export's, or
+        // the preview's. Logged instead, the thread goes on; the
+        // pipelines' own error scopes (`run_stages`) still catch what
+        // they catch. Counted as well, so a composite drawn under one is
+        // known to be wrong and is not handed to an encoder as a good
+        // frame (see `Compositor::render`).
+        let uncaught = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let counted = std::sync::Arc::clone(&uncaught);
+        device.on_uncaptured_error(std::sync::Arc::new(move |error: wgpu::Error| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            log::error!("the compositor's GPU device on {name} reported an error: {error}");
+        }));
+        let mut compositor = Self::drawing_in(device, queue, work);
+        compositor.uncaught = uncaught;
+        Some(compositor)
+    }
+
+    /// A compositor on a fresh device on `adapter` - a second device on
+    /// the window's adapter, for work the window's queue must not take
+    /// (see `Monitor::off_thread`, #324). The device has a queue of its
+    /// own, so it never races the window's submissions, and it needs no
+    /// new instance: on Android a headless instance finds no adapter at
+    /// all, and the export falls to GLES, whose readback hands back black
+    /// - or hangs on it. None when the adapter would not open another
+    /// device.
+    pub fn on_adapter(adapter: &wgpu::Adapter) -> Option<Self> {
+        Self::on_opened(adapter)
+    }
+
+    /// A Vulkan surface on the offscreen window, or `None` where no window
+    /// is registered or the surface cannot be made. The window is a
+    /// `SurfaceTexture` `concat-android` made for the export alone, so it
+    /// is never in use by anything else — unlike the monitor's window,
+    /// which Skia already draws on and which refuses a second Vulkan
+    /// surface (fix-2). A surface that panics while being made (wgpu-hal
+    /// expects the native surface call to succeed) degrades to headless
+    /// rather than taking the app down with it.
+    #[cfg(target_os = "android")]
+    fn offscreen_surface(instance: &wgpu::Instance) -> Option<wgpu::Surface<'static>> {
+        let window = OFFSCREEN_WINDOW.load(std::sync::atomic::Ordering::Acquire);
+        if window.is_null() {
+            return None;
+        }
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            instance.create_surface(OffscreenWindow { window })
+        }));
+        match made {
+            Ok(Ok(surface)) => {
+                log::info!("compositor: offscreen export surface created");
+                Some(surface)
+            }
+            Ok(Err(error)) => {
+                log::warn!("compositor: offscreen export surface failed: {error}");
+                None
+            }
+            Err(_) => {
+                log::warn!(
+                    "compositor: offscreen export surface panicked while being made; continuing headless"
+                );
+                None
+            }
+        }
+    }
+
+    /// A compositor on a Vulkan device opened through the offscreen window,
+    /// for the export on Android — or `None` where no window is registered,
+    /// or where the surface path finds no Vulkan adapter. The export then
+    /// keeps the window's device, as before, rather than a GLES device
+    /// opened for the export alone, whose readback hands back black.
+    #[cfg(target_os = "android")]
+    pub fn on_offscreen_window() -> Option<Self> {
+        if OFFSCREEN_WINDOW.load(std::sync::atomic::Ordering::Acquire).is_null() {
+            return None;
+        }
+        let compositor = Self::own_api_first(false)?;
+        if compositor.adapter_info().backend != wgpu::Backend::Vulkan {
+            log::warn!(
+                "compositor: offscreen export window did not yield a Vulkan adapter (got {:?}); export keeps the window's device",
+                compositor.adapter_info().backend
+            );
+            return None;
+        }
+        log::info!(
+            "compositor: export on Vulkan through the offscreen window: {}",
+            compositor.adapter_info().name
+        );
+        Some(compositor)
+    }
     /// The adapter this compositor's device was opened on - its name, its
     /// kind and its API - for the log line that says what an export drew
     /// on.
@@ -1439,7 +1783,7 @@ impl WgpuCompositor {
                 white.fill([255, 255, 255, 255]);
                 std::sync::Arc::new(white)
             },
-            dead: false,
+            dead: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             work,
             uncaught: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
         }
@@ -1448,7 +1792,7 @@ impl WgpuCompositor {
     /// Whether the device has been lost. A dead compositor answers
     /// [`Compositor::composite`] from the CPU and refuses textures.
     pub fn is_dead(&self) -> bool {
-        self.dead
+        self.dead.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Waits until the device has done everything asked of it so far: how
@@ -1818,7 +2162,7 @@ impl WgpuCompositor {
     /// is dead; the caller then falls back to [`Compositor::render`] on a
     /// CPU compositor.
     pub fn render_texture(&mut self, plan: &FramePlan) -> Option<wgpu::Texture> {
-        if self.dead {
+        if self.dead.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
         }
         let (draws, vertices) = self.prepare(plan);
@@ -1853,7 +2197,7 @@ impl WgpuCompositor {
         side: u32,
         timeout: std::time::Duration,
     ) -> Result<(), String> {
-        if self.dead {
+        if self.dead.load(std::sync::atomic::Ordering::Relaxed) {
             return Err("the GPU device is dead".to_owned());
         }
         let side = side.max(1);
@@ -1891,7 +2235,7 @@ impl WgpuCompositor {
         match waited {
             Ok(_) => Ok(()),
             Err(error) => {
-                self.dead = true;
+                self.dead.store(true, std::sync::atomic::Ordering::Relaxed);
                 Err(format!(
                     "the pass did not finish within {timeout:?}: {error}"
                 ))
@@ -1916,7 +2260,7 @@ impl WgpuCompositor {
     ) -> Option<[f32; 4]> {
         // The probe writes and reads half floats: on the eight-bit fallback
         // it has nothing to say, and the caller treats it as untested.
-        if self.dead || self.work != WORK {
+        if self.dead.load(std::sync::atomic::Ordering::Relaxed) || self.work != WORK {
             return None;
         }
         let side = side.max(1);
@@ -1939,7 +2283,7 @@ impl WgpuCompositor {
         side: u32,
         seconds: f32,
     ) -> Option<[f32; 4]> {
-        if self.dead || self.work != WORK {
+        if self.dead.load(std::sync::atomic::Ordering::Relaxed) || self.work != WORK {
             return None;
         }
         let side = side.max(1);
@@ -2052,7 +2396,7 @@ impl WgpuCompositor {
             // A device that does not answer a one-pixel read is not one to
             // draw the next frame on.
             log::error!("GPU probe: the device did not finish the pass: {error}");
-            self.dead = true;
+            self.dead.store(true, std::sync::atomic::Ordering::Relaxed);
             return None;
         }
         if !matches!(mapped_rx.try_recv(), Ok(Ok(()))) {
@@ -2322,17 +2666,22 @@ impl WgpuCompositor {
                 view_formats: &[],
             });
             let padded_row = (width as usize * bytes).div_ceil(ROW_ALIGN) * ROW_ALIGN;
-            let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("concat readback"),
-                size: (padded_row * height as usize) as u64,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
-            });
+            let staging = (0..STAGING_RING)
+                .map(|_| {
+                    self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("concat readback"),
+                        size: (padded_row * height as usize) as u64,
+                        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                        mapped_at_creation: false,
+                    })
+                })
+                .collect();
             *slot = Some(Target {
                 width,
                 height,
                 texture,
                 staging,
+                next: 0,
                 padded_row,
             });
         }
@@ -2347,6 +2696,22 @@ impl WgpuCompositor {
             self.target.as_ref()
         }
         .expect("ensured by target")
+    }
+
+    /// The next readback slot for the frame in hand, advancing the ring:
+    /// a frame submitted while an earlier one is still unread copies into
+    /// its own staging buffer instead of clobbering the unread one. The
+    /// target must already be ensured by `target` (same size, same HDR).
+    fn claim_slot(&mut self) -> usize {
+        let target = if self.delivering_hdr() {
+            self.deep_target.as_mut()
+        } else {
+            self.target.as_mut()
+        }
+        .expect("ensured by target");
+        let slot = target.next;
+        target.next = (target.next + 1) % target.staging.len();
+        slot
     }
 
     /// Claims a pooled texture of the layer's size holding the frame's
@@ -2989,7 +3354,7 @@ impl WgpuCompositor {
         to: &FramePlan,
         pass: &TransitionPass,
     ) -> Option<wgpu::Texture> {
-        if self.dead {
+        if self.dead.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
         }
         let (width, height, time) = (from.width, from.height, from.seconds());
@@ -3501,7 +3866,11 @@ impl WgpuCompositor {
     /// a failed map - and the caller then marks this compositor dead. The
     /// map's own result is what decides, not the poll's: a poll can return
     /// without the map having been served.
-    fn read_back(&mut self) -> Option<Frame> {
+    /// The pixels of the frame copied into `slot` by the last submit: waits
+    /// for the device, maps the staging buffer and copies the rows out.
+    /// `None` when the device did not deliver the pixels; the caller then
+    /// marks this compositor dead.
+    fn read_back(&mut self, slot: usize) -> Option<Frame> {
         let deep = self.delivering_hdr();
         let target = if deep {
             self.deep_target.as_ref()?
@@ -3510,7 +3879,7 @@ impl WgpuCompositor {
         };
         let (width, height, padded_row) = (target.width, target.height, target.padded_row);
 
-        let slice = target.staging.slice(..);
+        let slice = target.staging[slot].slice(..);
         let (mapped_tx, mapped_rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = mapped_tx.send(result);
@@ -3547,7 +3916,7 @@ impl WgpuCompositor {
                     pixels[row * row_bytes..(row + 1) * row_bytes].copy_from_slice(from);
                 }
             }
-            target.staging.unmap();
+            target.staging[slot].unmap();
             return Frame::from_rgba64(width, height, pixels, self.output);
         }
         let mut frame = Frame::transparent(width, height);
@@ -3566,18 +3935,22 @@ impl WgpuCompositor {
                 pixel[3] = 255;
             }
         }
-        target.staging.unmap();
+        target.staging[slot].unmap();
         Some(frame)
     }
 }
 
 impl Compositor for WgpuCompositor {
     fn render(&mut self, plan: &FramePlan) -> Frame {
+        self.render_pending(plan).collect()
+    }
+
+    fn render_pending(&mut self, plan: &FramePlan) -> PendingFrame {
         // A dead device never comes back for this instance. What it hands
         // back is black, never a mid-export panic, and `lost` says so: the
         // export stops with an error rather than write a file of black.
-        if self.dead {
-            return Frame::black(plan.width, plan.height);
+        if self.dead.load(std::sync::atomic::Ordering::Relaxed) {
+            return PendingFrame::Ready(Frame::black(plan.width, plan.height));
         }
         // Whatever the device says went wrong with this frame is caught
         // here: memory it ran out of - an 8 GB card shared with the
@@ -3593,11 +3966,11 @@ impl Compositor for WgpuCompositor {
         let validation = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let (draws, vertices) = self.prepare(plan);
         self.write_vertices(&vertices);
-        let frame = self.render_and_read(plan.width, plan.height, &draws);
+        let pending = self.submit_and_map(plan.width, plan.height, &draws);
         let refused = pollster::block_on(validation.pop());
         let exhausted = pollster::block_on(memory.pop());
         let errors = [exhausted, refused].into_iter().flatten();
-        let mut failed = frame.is_none();
+        let mut failed = false;
         for error in errors {
             log::error!(
                 "GPU composite at {:.3}s failed: {error}",
@@ -3612,17 +3985,16 @@ impl Compositor for WgpuCompositor {
             );
             failed = true;
         }
-        match frame {
-            Some(frame) if !failed => frame,
-            _ => {
-                self.dead = true;
-                Frame::black(plan.width, plan.height)
-            }
+        if failed {
+            self.dead.store(true, std::sync::atomic::Ordering::Relaxed);
+            PendingFrame::Ready(Frame::black(plan.width, plan.height))
+        } else {
+            pending
         }
     }
 
     fn lost(&self) -> bool {
-        self.dead
+        self.dead.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     fn deliver_hdr(&mut self, on: bool) {
@@ -3638,7 +4010,7 @@ impl Compositor for WgpuCompositor {
         to: &Frame,
         pass: &TransitionPass,
     ) -> Option<Frame> {
-        if self.dead {
+        if self.dead.load(std::sync::atomic::Ordering::Relaxed) {
             return None;
         }
         // The two pictures, uploaded into the working space as any frame
@@ -3655,6 +4027,7 @@ impl Compositor for WgpuCompositor {
         let to_view = view_of(self, to, to_index);
         let (canvas, _, canvas_view) = self.canvas(width, height);
         self.target(width, height);
+        let slot = self.claim_slot();
         let target_texture = self.current_target().texture.clone();
         let view = target_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.encode_transition(
@@ -3677,7 +4050,7 @@ impl Compositor for WgpuCompositor {
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::TexelCopyBufferInfo {
-                    buffer: &target.staging,
+                    buffer: &target.staging[slot],
                     layout: wgpu::TexelCopyBufferLayout {
                         offset: 0,
                         bytes_per_row: Some(target.padded_row as u32),
@@ -3692,38 +4065,50 @@ impl Compositor for WgpuCompositor {
             );
         }
         self.queue.submit([encoder.finish()]);
-        let frame = self.read_back();
+        let frame = self.read_back(slot);
         if frame.is_none() {
-            self.dead = true;
+            self.dead.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         frame
     }
 }
 
 impl WgpuCompositor {
-    /// Draws into the readback target and copies it out: one submit, one
-    /// wait. `None` when the device did not deliver the pixels.
-    fn render_and_read(&mut self, width: u32, height: u32, draws: &[Draw]) -> Option<Frame> {
+    /// Draws into the readback target and submits the copy, without
+    /// waiting for the pixels: the caller collects them later, once the
+    /// GPU has had a frame of overlap to work in.
+    fn submit_and_map(&mut self, width: u32, height: u32, draws: &[Draw]) -> PendingFrame {
         let (canvas, canvas_texture, canvas_view) = self.canvas(width, height);
         self.target(width, height);
-        let target = self.current_target();
-        let view = target
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        let slot = self.claim_slot();
+        let deep = self.delivering_hdr();
+        let (view, texture, staging, width, height, padded_row) = {
+            let target = self.current_target();
+            (
+                target
+                    .texture
+                    .create_view(&wgpu::TextureViewDescriptor::default()),
+                target.texture.clone(),
+                target.staging[slot].clone(),
+                target.width,
+                target.height,
+                target.padded_row,
+            )
+        };
         let mut encoder = self.encode(&canvas_view, &canvas_texture, draws, wgpu::Color::BLACK);
         self.resolve(&mut encoder, (width, height), canvas, &view);
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &target.texture,
+                texture: &texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
-                buffer: &target.staging,
+                buffer: &staging,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(target.padded_row as u32),
+                    bytes_per_row: Some(padded_row as u32),
                     rows_per_image: Some(height),
                 },
             },
@@ -3733,9 +4118,28 @@ impl WgpuCompositor {
                 depth_or_array_layers: 1,
             },
         );
-        self.queue.submit([encoder.finish()]);
+        let submission = self.queue.submit([encoder.finish()]);
         self.retire();
-        self.read_back()
+        let (mapped_tx, mapped_rx) = std::sync::mpsc::channel();
+        staging
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = mapped_tx.send(result);
+            });
+        PendingFrame::Pending {
+            mapped: mapped_rx,
+            staging,
+            submission,
+            width,
+            height,
+            padded_row,
+            deep,
+            output: self.output,
+            device: self.device.clone(),
+            uncaught: self.uncaught.clone(),
+            uncaught_at_submit: self.uncaught.load(std::sync::atomic::Ordering::Relaxed),
+            dead: self.dead.clone(),
+        }
     }
 }
 

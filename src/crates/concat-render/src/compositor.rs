@@ -13,6 +13,7 @@
 use concat_core::frame::Frame;
 use concat_core::shader::TransitionPass;
 
+use crate::gpu::PendingFrame;
 use crate::plan::FramePlan;
 
 /// Draws a plan into a frame.
@@ -25,6 +26,15 @@ pub trait Compositor {
     /// The result is always fully opaque - it is what goes to screen or to an
     /// encoder, and neither has anything to show through.
     fn render(&mut self, plan: &FramePlan) -> Frame;
+
+    /// Draws a frame and submits it, without waiting for the pixels: the
+    /// caller collects them with [`PendingFrame::collect`], once the GPU
+    /// has had a frame of overlap to work in. The default draws
+    /// synchronously and hands the finished frame back, so a compositor
+    /// that cannot pipeline needs nothing more.
+    fn render_pending(&mut self, plan: &FramePlan) -> PendingFrame {
+        PendingFrame::Ready(self.render(plan))
+    }
 
     /// Combines two finished frames with a transition: the outgoing picture
     /// `from` and the incoming one `to`, at the pass's `progress`. The shader

@@ -433,6 +433,11 @@ pub fn draw_all(
         }
         if batch.len() >= BATCH {
             report(std::mem::take(&mut batch), false);
+            // A breath between batches: the card thread shares the
+            // window's GPU, and a fresh install has 12,524 cards to
+            // draw. Without the pause the window's own frames wait
+            // behind a solid run of card renders.
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
     report(batch, true);

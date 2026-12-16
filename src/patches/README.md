@@ -64,3 +64,22 @@ SYCL, Vulkan, WebGPU, zDNN, ZenDNN) are left out of
 when that backend is turned on. `Cargo.lock` and the crate's registry
 metadata files are left out too. Nothing else differs from the published
 crate.
+
+## wgpu-hal 30.0.1
+
+wgpu's hardware abstraction layer. One change, marked `Concat:` in
+`src/gles/adapter.rs`:
+
+- `GET_BUFFER_SUB_DATA` is enabled on GLES 3.0+ as well as desktop GL.
+Upstream only enables it when a desktop GL version is present
+(`full_ver.is_some()`), so on Android the GPU readback falls back to
+`glMapBufferRange` ("Fake map"), which returns nothing on Adreno and
+makes every exported frame black. `glGetBufferSubData` is core in GLES
+3.0, and wgpu already rejects GLES < 3.0, so this is safe. Desktop GL
+is unchanged: the original condition is kept verbatim, only the GLES
+3.0+ case is added. This is the fix for the Android export-black bug
+(fix-5): the Vulkan adapter cannot be enumerated headless on Android,
+so export runs on GLES and needs a working readback.
+
+`Cargo.lock`, `Cargo.toml.orig` and the crate's registry metadata files
+are left out. Nothing else differs from the published crate.

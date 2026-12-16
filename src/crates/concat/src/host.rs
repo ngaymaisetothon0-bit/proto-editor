@@ -84,7 +84,7 @@ impl Host {
             dirs,
             playback: Playback::start(Arc::new(Events))?,
             monitor: match gpu {
-                Some(gpu) => Monitor::with_gpu(gpu.device, gpu.queue),
+                Some(gpu) => Monitor::with_gpu(gpu.adapter, gpu.device, gpu.queue),
                 None => Monitor::new(),
             },
             exporter: Exporter::new(),

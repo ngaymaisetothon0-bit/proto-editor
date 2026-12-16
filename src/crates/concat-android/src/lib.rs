@@ -508,6 +508,95 @@ mod links {
     }
 }
 
+
+/// The offscreen window the export opens its Vulkan adapter through.
+///
+/// A headless Vulkan instance on Android enumerates no adapters at all, so
+/// the export falls to GLES, whose readback hands back black frames — or
+/// hangs on them (wgpu-hal's Fake map). The standard pattern for headless
+/// Vulkan on Android is a surface of its own: a `SurfaceTexture` made here,
+/// a `Surface` from it, and the `ANativeWindow` that surface stands on,
+/// handed to the renderer. It is never the monitor's window — that one is
+/// already in use by Skia and refuses a second Vulkan surface (fix-2).
+/// The Java objects are kept as global references for the process, so the
+/// window stays valid; the renderer only ever reads the pointer.
+#[cfg(target_os = "android")]
+mod offscreen {
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+
+    use jni::JavaVM;
+    use jni::objects::{Global, JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    use slint::android::AndroidApp;
+
+    // The `ANativeWindow` for a `Surface`, from the NDK. The returned
+    // window is a new reference the caller owns; it is kept for the
+    // process and never released.
+    #[link(name = "android")]
+    unsafe extern "C" {
+        fn ANativeWindow_fromSurface(
+            env: *mut jni::sys::JNIEnv,
+            surface: jni::sys::jobject,
+        ) -> *mut c_void;
+    }
+
+    /// The Java objects the window stands on, kept alive for the process.
+    /// The `SurfaceTexture` first: without it the `Surface` has nothing to
+    /// draw into, and the window it stands on goes invalid with it.
+    static KEPT: OnceLock<(Global<JObject<'static>>, Global<JObject<'static>>)> =
+        OnceLock::new();
+
+    /// Makes the offscreen window and registers it with the renderer. A
+    /// failure here only logs: the export then runs as before, on the
+    /// window's device, rather than not at all.
+    pub fn install(app: &AndroidApp) {
+        // SAFETY: the pointer is the activity's JavaVM, live for the
+        // process; `from_raw` also seeds `JavaVM::singleton`.
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+        let made: std::result::Result<(), jni::errors::Error> =
+            vm.attach_current_thread(|env| {
+            // A texture name of 0: the `SurfaceTexture` is not attached to
+            // any GL texture — Vulkan is its only consumer.
+            let texture = env.new_object(
+                jni_str!("android/graphics/SurfaceTexture"),
+                jni_sig!("(I)V"),
+                &[JValue::Int(0)],
+            )?;
+            // The window reports this size to Vulkan; without it the
+            // surface has no extent at all.
+            env.call_method(
+                &texture,
+                jni_str!("setDefaultBufferSize"),
+                jni_sig!("(II)V"),
+                &[JValue::Int(1280), JValue::Int(720)],
+            )?;
+            let texture = env.new_global_ref(texture)?;
+            let surface = env.new_object(
+                jni_str!("android/view/Surface"),
+                jni_sig!("(Landroid/graphics/SurfaceTexture;)V"),
+                &[JValue::Object(texture.as_obj())],
+            )?;
+            let surface = env.new_global_ref(surface)?;
+            // SAFETY: `env` is attached to this thread, `surface` is a
+            // live reference turned global just above.
+            let window =
+                unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_obj().as_raw()) };
+            if window.is_null() {
+                log::error!("ANativeWindow_fromSurface returned null");
+                return Ok(());
+            }
+            let _ = KEPT.set((texture, surface));
+            concat_render::set_offscreen_window(window);
+            log::info!("offscreen export window made: {window:p}");
+            Ok(())
+        });
+        if let Err(error) = made {
+            log::error!("could not make the offscreen export window: {error}");
+        }
+    }
+}
+
 /// Called by the activity's native glue; the name is the contract.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
@@ -525,6 +614,7 @@ fn android_main(app: slint::android::AndroidApp) {
     publisher::install(&app);
     microphone::install(&app);
     links::install(&app);
+    offscreen::install(&app);
     if let Err(error) = concat::run() {
         log::error!("{error}");
     }
