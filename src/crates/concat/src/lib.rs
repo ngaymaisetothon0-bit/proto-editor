@@ -418,11 +418,20 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         // The bundled photo stickers, decoded once: the shelf's thumbnails.
         models.stickers_emphasis.set_vec(sticker_cards(concat_host::stickers::StickerGroup::Emphasis));
         models.stickers_reaction.set_vec(sticker_cards(concat_host::stickers::StickerGroup::Reaction));
+        models.stickers_callout.set_vec(sticker_cards(concat_host::stickers::StickerGroup::Callout));
+        models.stickers_celebration.set_vec(sticker_cards(concat_host::stickers::StickerGroup::Celebration));
+        models.stickers_animated.set_vec(sticker_cards(concat_host::stickers::StickerGroup::Animated));
+        // `stickers_mine` is not set here: it follows the project's bin
+        // and is rebuilt on every publish (see `Studio::my_sticker_rows`).
         editor.set_text_presets(ModelRc::from(models.text_presets.clone()));
         editor.set_style_presets(ModelRc::from(models.style_presets.clone()));
         editor.set_language_presets(ModelRc::from(models.language_presets.clone()));
         editor.set_stickers_emphasis(ModelRc::from(models.stickers_emphasis.clone()));
         editor.set_stickers_reaction(ModelRc::from(models.stickers_reaction.clone()));
+        editor.set_stickers_callout(ModelRc::from(models.stickers_callout.clone()));
+        editor.set_stickers_celebration(ModelRc::from(models.stickers_celebration.clone()));
+        editor.set_stickers_animated(ModelRc::from(models.stickers_animated.clone()));
+        editor.set_stickers_mine(ModelRc::from(models.stickers_mine.clone()));
         editor.set_font_families(ModelRc::from(models.font_families.clone()));
         app.global::<FontSearch>()
             .set_matches(ModelRc::from(models.font_matches.clone()));
@@ -915,6 +924,33 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
             state.place_at_playhead(&format!("sticker:{id}:{label}"));
         }
     ));
+    // A GIF the user added to the Stickers page, named in the
+    // interface's language: its media id, and the file's stem.
+    editor.on_library_add_my_sticker(on_window!(
+        |state, id: SharedString, label: SharedString| {
+            state.place_at_playhead(&format!("my-sticker:{id}:{label}"));
+        }
+    ));
+    // Not through the handler macro: nothing here changes the state,
+    // and the dialog is asked on a turn of its own with the studio
+    // unborrowed; a phone's picker is another screen, and its files
+    // come back later. See `host::pick_files_then`.
+    editor.on_library_add_gif(|| {
+        Shell::with(|shell, _| {
+            if shell.studio.borrow().session.is_none() {
+                shell
+                    .studio
+                    .borrow_mut()
+                    .notify(&i18n::t("stickers.openProjectFirst"), true);
+                return;
+            }
+            host::pick_files_then(
+                i18n::t("stickers.addGifTitle"),
+                Some((i18n::t("stickers.gifFiles"), &["gif"])),
+                |studio, _, _, paths| studio.add_my_gifs(paths),
+            );
+        });
+    });
     // A filter is a layer over a span of the timeline; an effect goes on
     // the selected clip's chain, and audio on the sound's.
     editor.on_library_apply_filter(on_window!(
@@ -1118,6 +1154,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
                                       edge: i32| {
         state.clip_pressed(id.as_str(), additive, edge);
     }));
+    editor.on_cut_pressed(on_lanes!(|state, id: SharedString| {
+        state.cut_tapped(id.as_str());
+    }));
     editor.on_clip_split(on_lanes!(|state, id: SharedString, seconds: f32| {
         state.split_clip_at(&id, seconds);
     }));
@@ -1291,6 +1330,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         }));
         library.on_favourite(on_window!(|state, id: SharedString, on: bool| {
             state.library_favourite(&id, on);
+        }));
+        library.on_show_more(on_window!(|state, shelf: i32| {
+            state.library_show_more(shelf);
         }));
     }
 
@@ -2839,8 +2881,9 @@ fn sticker_cards(group: concat_host::stickers::StickerGroup) -> Vec<StickerCardD
         .collect()
 }
 
-/// A bundled PNG's bytes as a Slint image, for a shelf thumbnail.
-fn sticker_image(bytes: &[u8]) -> slint::Image {
+/// A sticker file's bytes as a Slint image, for a shelf thumbnail: the
+/// first frame of a GIF, the picture of a PNG.
+pub(crate) fn sticker_image(bytes: &[u8]) -> slint::Image {
     let Ok(image) = image::load_from_memory(bytes) else {
         return slint::Image::default();
     };

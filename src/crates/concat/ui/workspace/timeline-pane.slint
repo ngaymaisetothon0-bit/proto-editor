@@ -107,6 +107,9 @@ export component TimelinePane inherits Rectangle {
     /// A press on an empty stretch of lane; see Editor.blur.
     callback floor-pressed();
     callback clip-pressed(id: string, additive: bool, edge: int);
+    /// The cut button at a clip's head was tapped: the cut into `id` is
+    /// the one a transition goes on.
+    callback cut-pressed(id: string);
     callback clip-split(id: string, seconds: float);
     callback clip-volume(id: string, gain: float);
     callback clip-dragged(seconds: float, pixels: length);
@@ -441,6 +444,7 @@ export component TimelinePane inherits Rectangle {
                 hover-ended => { root.hover-ended(); }
                 floor-pressed => { root.floor-pressed(); }
                 clip-pressed(id, additive, edge) => { root.clip-pressed(id, additive, edge); }
+                cut-pressed(id) => { root.cut-pressed(id); }
                 clip-split(id, seconds) => { root.clip-split(id, seconds); }
                 clip-volume(id, gain) => { root.clip-volume(id, gain); }
                 clip-dragged(seconds, pixels) => { root.clip-dragged(seconds, pixels); }

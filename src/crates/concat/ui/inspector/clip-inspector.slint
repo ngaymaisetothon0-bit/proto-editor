@@ -82,6 +82,11 @@ export struct LibraryViewData {
     favourites: bool,
     /// Active category filter (e.g. "All", "Featured", "Retro & Film", etc.).
     category: string,
+    /// Entries of the view in the model: a shelf is built a page at a
+    /// time, so this is the page count, not the whole shelf.
+    shown: int,
+    /// Entries the view matches in all, built or not.
+    total: int,
 }
 
 /// The three effect libraries' view state and the verbs that change it.
@@ -107,10 +112,12 @@ export global Library {
     /// A package was starred or unstarred. Not per shelf: a star is a fact
     /// about the package, and it is remembered across sessions.
     callback favourite(id: string, on: bool);
+    /// One more page of the shelf was asked for.
+    callback show-more(shelf: int);
 
     pure public function view(shelf: int) -> LibraryViewData {
         if (Library.views.length < 4) {
-            return { query: "", group: 0, favourites: false, category: "" };
+            return { query: "", group: 0, favourites: false, category: "", shown: 0, total: 0 };
         }
         return Library.views[shelf];
     }

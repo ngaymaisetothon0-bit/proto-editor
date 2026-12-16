@@ -341,6 +341,12 @@ export component PhoneEditor inherits Rectangle {
     /// "adjustments", "transitions" - the project's own, and a "clip-" page
     /// of the inspector for the selected clip.
     property <string> sheet;
+    /// Bumped when the Transitions sheet should open: a cut on the
+    /// timeline was tapped, naming the cut a transition goes on. Bound
+    /// to Editor.transitions-jump-token; see the desktop library's
+    /// jump-transitions-token for the same bump on the other shell.
+    in property <int> transitions-jump-token;
+    changed transitions-jump-token => { root.show("transitions", false); }
     /// The Audio sheet's shelf: 0 my sounds, 1 voices, 2 styles.
     property <int> audio-shelf;
     /// The sheet up is one of the clip's, and goes with the clip.

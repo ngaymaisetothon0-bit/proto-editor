@@ -133,6 +133,9 @@ component Clip inherits Rectangle {
 
     /// A press landed: the caller resolves the selection before any drag.
     callback pressed(additive: bool, edge: int);
+    /// The cut button at this clip's head was tapped: the cut into this
+    /// clip is the one a transition goes on.
+    callback cut-pressed();
     /// A press with the split tool: cut here, `x` into the clip.
     callback split-at(x: length);
     /// The volume line dragged to `gain` - linear, 1 being unity, 2 the
@@ -204,6 +207,7 @@ component Clip inherits Rectangle {
     property <length> transition-w: Math.max(18px, root.item.transition-duration * root.px-per-second);
     property <length> half-w: root.transition-w / 2;
     property <bool> trans-btn-hover: false;
+    property <bool> cut-btn-hover: false;
     property <bool> trans-btn-drag: false;
     property <bool> left-handle-hover: false;
     property <bool> left-handle-drag: false;
@@ -1024,6 +1028,57 @@ component Clip inherits Rectangle {
             }
         }
     }
+
+    // ── Cut button: add a transition here ──────────────────────────────────
+    //
+    // The seam button's twin for a cut with no transition yet: the same
+    // mark on the same seam, so a cut that can take a transition says so.
+    // A tap names this cut - the clip is selected and the Transitions
+    // picker opens for it - where a tap on the seam button picks the
+    // transition already there. The touch area is wider than the mark,
+    // 28px against the seam button's 22px, so a finger finds it. A drag
+    // starting on the button does nothing - the button's TouchArea sits
+    // on top and swallows it, same as the seam button; trim by grabbing
+    // the seam above or below the 28px button. `clicked` only fires on
+    // a press and a release with no travel between them.
+    if root.item.cut-before && !root.has-transition: Rectangle {
+        x: -14px;
+        y: (parent.height - 28px) / 2;
+        width: 28px;
+        height: 28px;
+
+        cut-btn := Rectangle {
+            x: 5px;
+            y: 5px;
+            width: 18px;
+            height: 18px;
+            border-radius: 3px;
+            background: root.cut-btn-hover ? Theme.field-hover : #1e1e24;
+            border-width: root.cut-btn-hover ? 2px : 1px;
+            border-color: root.cut-btn-hover ? Theme.accent : Theme.line-strong;
+
+            Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                glyph: Glyph.transition;
+                size: 12px;
+                tint: root.cut-btn-hover ? Theme.accent : Theme.fg;
+            }
+        }
+
+        cut-btn-touch := TouchArea {
+            enabled: !root.locked;
+            mouse-cursor: MouseCursor.pointer;
+
+            changed has-hover => {
+                root.cut-btn-hover = self.has-hover;
+            }
+
+            clicked => {
+                root.cut-pressed();
+            }
+        }
+    }
 }
 
 // ── the lanes ────────────────────────────────────────────────────────────────
@@ -1103,6 +1158,9 @@ export component Lanes inherits Rectangle {
         }
     }
     callback clip-pressed(id: string, additive: bool, edge: int);
+    /// The cut button at a clip's head was tapped: the cut into `id` is
+    /// the one a transition goes on.
+    callback cut-pressed(id: string);
     /// The split tool pressed a clip: cut it at `seconds` on the timeline.
     callback clip-split(id: string, seconds: float);
     /// A clip's volume line dragged to `gain`.
@@ -1541,6 +1599,9 @@ export component Lanes inherits Rectangle {
                 root.drag-pixels = 0;
                 root.clip-dragging = false;
                 root.clip-pressed(entry.id, additive, edge);
+            }
+            cut-pressed => {
+                root.cut-pressed(entry.id);
             }
             split-at(x) => {
                 root.clip-split(entry.id, entry.start + x / root.px-per-second);

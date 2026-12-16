@@ -1757,7 +1757,11 @@ component StickerCard inherits Rectangle {
 
     opacity: drag.dragging ? 0.45 : 1.0;
 
-    property <string> payload: "sticker:\{root.sticker.id}:\{root.sticker.label}";
+    // Which sort the card's payload names: "sticker" for a bundled
+    // sticker, "my-sticker" for a GIF the user added. The grid sets it.
+    in property <string> prefix: "sticker";
+
+    property <string> payload: "\{root.prefix}:\{root.sticker.id}:\{root.sticker.label}";
 
     drag := DragArea {
         data: Payload.of(root.payload);
@@ -1829,6 +1833,8 @@ export component StickerGrid inherits Rectangle {
 
     in property <[StickerCardData]> items;
 
+    in property <string> prefix: "sticker";
+
     property <length> gap: 8px;
     property <length> min-card: 88px;
     property <int> cols: Math.max(1,
@@ -1846,6 +1852,7 @@ export component StickerGrid inherits Rectangle {
         width: root.card-w;
         height: root.card-h;
         sticker: entry;
+        prefix: root.prefix;
 
         placed => { root.placed(entry.id, entry.label); }
     }
@@ -1906,6 +1913,9 @@ export component MediaPane inherits Rectangle {
     /// See Editor.templates-jump-token: turn to the Templates page.
     in property <int> jump-templates-token;
     changed jump-templates-token => { root.tab = 6; }
+    /// See Editor.transitions-jump-token: turn to the Transitions page.
+    in property <int> jump-transitions-token;
+    changed jump-transitions-token => { root.tab = 3; }
 
     callback import-media();
     callback filter-changed(filter: MediaFilter);
@@ -1942,6 +1952,10 @@ export component MediaPane inherits Rectangle {
     /// decodes from the bundled PNGs.
     in property <[StickerCardData]> stickers-emphasis;
     in property <[StickerCardData]> stickers-reaction;
+    in property <[StickerCardData]> stickers-callout;
+    in property <[StickerCardData]> stickers-celebration;
+    in property <[StickerCardData]> stickers-animated;
+    in property <[StickerCardData]> stickers-mine;
     in property <[string]> effect-groups;
     in property <[string]> audio-groups;
     in property <[string]> filter-groups;
@@ -1954,6 +1968,8 @@ export component MediaPane inherits Rectangle {
     /// Stickers page: add the photo sticker `id` names at the playhead,
     /// as an image clip called `label`.
     callback add-sticker(id: string, label: string);
+    callback add-my-sticker(id: string, label: string);
+    callback add-gif();
     /// Catalogue pages: apply to the selected clip; Rust validates & explains.
     callback apply-effect(effect-id: string);
     callback apply-transition(transition-id: string);
@@ -2014,7 +2030,8 @@ export component MediaPane inherits Rectangle {
     property <bool> text-open: true;
     /// 0 = Titles, 1 = Styles, 2 = Languages
     property <int> text-category;
-    /// Stickers page: 0 = Shapes, 1 = photo stickers.
+    /// Stickers page: 0 = Shapes, 1 = photo stickers (batch 1),
+    /// 2 = photo stickers (batch 2), 3 = animated stickers.
     property <int> stickers-category: 0;
     property <bool> stickers-open: true;
     property <bool> transitions-open: true;
@@ -2396,8 +2413,9 @@ export component MediaPane inherits Rectangle {
                         }
                     }
 
-                    // Stickers: two shelves - the figures, and the photo
-                    // stickers. The row picks which shelf the page shows.
+                    // Stickers: three shelves - the figures, and two pages
+                    // of photo stickers. The row picks which shelf the
+                    // page shows.
                     if root.tab == 2: VerticalLayout {
                         spacing: 1px;
                         CategoryHeading {
@@ -2417,6 +2435,24 @@ export component MediaPane inherits Rectangle {
                             label: I18n.t("mediaPane.stickerImages");
                             current: root.stickers-category == 1;
                             clicked => { root.stickers-category = 1; }
+                        }
+                        if root.stickers-open: CategoryRow {
+                            height: 24px;
+                            label: I18n.t("mediaPane.stickerImagesNew");
+                            current: root.stickers-category == 2;
+                            clicked => { root.stickers-category = 2; }
+                        }
+                        if root.stickers-open: CategoryRow {
+                            height: 24px;
+                            label: I18n.t("mediaPane.stickerImagesAnimated");
+                            current: root.stickers-category == 3;
+                            clicked => { root.stickers-category = 3; }
+                        }
+                        if root.stickers-open: CategoryRow {
+                            height: 24px;
+                            label: I18n.t("mediaPane.stickerImagesMine");
+                            current: root.stickers-category == 4;
+                            clicked => { root.stickers-category = 4; }
                         }
                     }
 
@@ -2897,6 +2933,86 @@ export component MediaPane inherits Rectangle {
                     }
                 }
 
+                // The batch-2 photo stickers, in two groups, on their
+                // own page so the two groups fit like batch 1's.
+                if root.tab == 2 && root.stickers-category == 2: VerticalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+
+                    Text {
+                        text: I18n.t("mediaPane.stickersCallout");
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    StickerGrid {
+                        horizontal-stretch: 1;
+                        items: root.stickers-callout;
+                        placed(id, label) => { root.add-sticker(id, label); }
+                    }
+
+                    Text {
+                        text: I18n.t("mediaPane.stickersCelebration");
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    StickerGrid {
+                        horizontal-stretch: 1;
+                        items: root.stickers-celebration;
+                        placed(id, label) => { root.add-sticker(id, label); }
+                    }
+                }
+
+                // The animated stickers: pictures that move, played
+                // in a loop for as long as their clip runs.
+                if root.tab == 2 && root.stickers-category == 3: VerticalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+
+                    Text {
+                        text: I18n.t("mediaPane.stickersAnimated");
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    StickerGrid {
+                        horizontal-stretch: 1;
+                        items: root.stickers-animated;
+                        placed(id, label) => { root.add-sticker(id, label); }
+                    }
+                }
+
+                if root.tab == 2 && root.stickers-category == 4: VerticalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+
+                    ImportButton {
+                        horizontal-stretch: 1;
+                        label: I18n.t("mediaPane.addGif");
+                        clicked => { root.add-gif(); }
+                    }
+
+                    Text {
+                        text: I18n.t("mediaPane.stickersMine");
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    if root.stickers-mine.length == 0: Text {
+                        text: I18n.t("mediaPane.myStickersEmpty");
+                        color: Theme.fg-dim;
+                        font-size: Theme.fs-sm;
+                    }
+
+                    StickerGrid {
+                        horizontal-stretch: 1;
+                        prefix: "my-sticker";
+                        items: root.stickers-mine;
+                        placed(id, label) => { root.add-my-sticker(id, label); }
+                    }
+                }
+
                 if root.tab == 3: VerticalLayout {
                     padding: 8px;
 
@@ -2911,6 +3027,24 @@ export component MediaPane inherits Rectangle {
                         // Transitions apply directly on single-click — no audition overlay.
                         auditions: false;
                         applied(id, label) => { root.apply-transition(id); }
+                    }
+                    if Library.view(3).total > Library.view(3).shown: Rectangle {
+                        height: 28px;
+                        border-radius: Theme.r-sm;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        background: more-touch-transitions.has-hover ? Theme.field-hover : Theme.field;
+                        Text {
+                            text: I18n.t2("mediaPane.showMore", "\{Library.view(3).shown}", "\{Library.view(3).total}");
+                            color: Theme.fg;
+                            font-size: Theme.fs-sm;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        more-touch-transitions := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Library.show-more(3); }
+                        }
                     }
                 }
 
@@ -2948,6 +3082,24 @@ export component MediaPane inherits Rectangle {
                             }
                         }
                     }
+                    if Library.view(root.effects-shelf).total > Library.view(root.effects-shelf).shown: Rectangle {
+                        height: 28px;
+                        border-radius: Theme.r-sm;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        background: more-touch-effects.has-hover ? Theme.field-hover : Theme.field;
+                        Text {
+                            text: I18n.t2("mediaPane.showMore", "\{Library.view(root.effects-shelf).shown}", "\{Library.view(root.effects-shelf).total}");
+                            color: Theme.fg;
+                            font-size: Theme.fs-sm;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        more-touch-effects := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Library.show-more(root.effects-shelf); }
+                        }
+                    }
                 }
 
                 if root.tab == 5: VerticalLayout {
@@ -2974,6 +3126,24 @@ export component MediaPane inherits Rectangle {
                         auditioning: root.audition;
                         auditioned(id) => { root.audition-filter(id); }
                         applied(id, label) => { root.apply-filter(id, label); }
+                    }
+                    if Library.view(0).total > Library.view(0).shown: Rectangle {
+                        height: 28px;
+                        border-radius: Theme.r-sm;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        background: more-touch-filters.has-hover ? Theme.field-hover : Theme.field;
+                        Text {
+                            text: I18n.t2("mediaPane.showMore", "\{Library.view(0).shown}", "\{Library.view(0).total}");
+                            color: Theme.fg;
+                            font-size: Theme.fs-sm;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        more-touch-filters := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Library.show-more(0); }
+                        }
                     }
                 }
 

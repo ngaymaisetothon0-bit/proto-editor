@@ -1525,7 +1525,7 @@ component EmptyProjects inherits Rectangle {
     }
 }
 
-// The line at the foot of the page: which Concat this is, and what changed
+// The line at the foot of the page: which Proto Editor this is, and what changed
 // in it.
 component VersionLine inherits HorizontalLayout {
     in property <string> version;
@@ -1537,7 +1537,7 @@ component VersionLine inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         Text {
-            text: "Concat " + root.version;
+            text: "Proto Editor " + root.version;
             color: Theme.fg-dim;
             font-family: Theme.font-technical;
             font-size: Theme.fs-sm;

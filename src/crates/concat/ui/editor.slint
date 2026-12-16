@@ -87,6 +87,9 @@ export global Editor {
     /// Bumped when the library should turn to its Templates page: the
     /// launch screen's "From template" was used.
     in-out property <int> templates-jump-token;
+    /// Bumped when the library should turn to its Transitions page: a cut
+    /// on the timeline was tapped, naming the cut a transition goes on.
+    in-out property <int> transitions-jump-token;
 
     callback import-media();
     callback media-filter-changed(filter: MediaFilter);
@@ -114,6 +117,10 @@ export global Editor {
     /// The Stickers page's photo stickers, by group.
     in-out property <[StickerCardData]> stickers-emphasis;
     in-out property <[StickerCardData]> stickers-reaction;
+    in-out property <[StickerCardData]> stickers-callout;
+    in-out property <[StickerCardData]> stickers-celebration;
+    in-out property <[StickerCardData]> stickers-animated;
+    in-out property <[StickerCardData]> stickers-mine;
     /// A title placed at the playhead in the look `preset` names;
     /// "default" is the plain title.
     callback library-add-text(preset: string);
@@ -123,6 +130,11 @@ export global Editor {
     /// The Stickers page placed a photo sticker: which sticker, and what
     /// to call the clip, in the interface's language.
     callback library-add-sticker(id: string, label: string);
+    /// The Stickers page placed a GIF the user added: its media id,
+    /// and the file's stem, in the interface's language.
+    callback library-add-my-sticker(id: string, label: string);
+    /// The Stickers page asked to add a GIF file to My stickers.
+    callback library-add-gif();
     callback library-apply-effect(effect-id: string);
     callback library-apply-transition(transition-id: string);
     /// Filters page: lay the look down as a layer at the playhead.
@@ -460,6 +472,10 @@ export global Editor {
     /// A ruler diamond was dragged: every key at `from` moves to `to`.
     callback key-mark-moved(from: float, to: float);
     callback clip-pressed(id: string, additive: bool, edge: int);
+    /// The cut button at a clip's head was tapped: the cut into `id` is
+    /// the one a transition goes on. Rust selects the clip and opens the
+    /// Transitions page for it, or says why there is no cut there.
+    callback cut-pressed(id: string);
     /// Save Video Frame As, from the picture's right-click menu: the
     /// frame at the playhead, at the output's size, as a PNG.
     callback save-frame();

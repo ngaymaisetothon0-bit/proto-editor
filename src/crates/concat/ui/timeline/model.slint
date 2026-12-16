@@ -107,6 +107,12 @@ export struct ClipData {
     /// marker at the clip's head is sized to this, in step with what the
     /// cut actually rides.
     transition-duration: float,
+    /// A visual clip meets this clip's head on the same track, so the cut
+    /// before it can take a transition: the seam button at the head is
+    /// shown, and a tap on it names this cut. False where the head is a
+    /// gap, the track's start, or a clip a transition cannot dissolve
+    /// from - audio, a title, a layer.
+    cut-before: bool,
     /// seconds of audio ramp at each end; zero for none
     fade-in: float,
     fade-out: float,

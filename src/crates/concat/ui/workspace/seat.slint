@@ -105,6 +105,7 @@ export component Seat inherits Rectangle {
             filter: Editor.media-filter;
             jump-token: Editor.media-jump-token;
             jump-templates-token: Editor.templates-jump-token;
+            jump-transitions-token: Editor.transitions-jump-token;
 
             import-media => { Editor.import-media(); }
             filter-changed(filter) => { Editor.media-filter-changed(filter); }
@@ -131,6 +132,10 @@ export component Seat inherits Rectangle {
             language-presets: Editor.language-presets;
             stickers-emphasis: Editor.stickers-emphasis;
             stickers-reaction: Editor.stickers-reaction;
+            stickers-callout: Editor.stickers-callout;
+            stickers-celebration: Editor.stickers-celebration;
+            stickers-animated: Editor.stickers-animated;
+            stickers-mine: Editor.stickers-mine;
             catalogue-effects: Editor.catalogue-effects;
             catalogue-audio: Editor.catalogue-audio;
             catalogue-filters: Editor.catalogue-filters;
@@ -145,6 +150,8 @@ export component Seat inherits Rectangle {
             add-text(preset) => { Editor.library-add-text(preset); }
             add-shape(shape, label) => { Editor.library-add-shape(shape, label); }
             add-sticker(id, label) => { Editor.library-add-sticker(id, label); }
+            add-my-sticker(id, label) => { Editor.library-add-my-sticker(id, label); }
+            add-gif => { Editor.library-add-gif(); }
             apply-effect(id) => { Editor.library-apply-effect(id); }
             apply-transition(id) => { Editor.library-apply-transition(id); }
             apply-filter(id, label) => { Editor.library-apply-filter(id, label); }
@@ -454,6 +461,7 @@ export component Seat inherits Rectangle {
                 Editor.blur();
                 Editor.clip-pressed(id, additive, edge);
             }
+            cut-pressed(id) => { Editor.cut-pressed(id); }
             clip-split(id, seconds) => { Editor.clip-split(id, seconds); }
             clip-volume(id, gain) => { Editor.clip-volume(id, gain); }
             clip-dragged(seconds, pixels) => { Editor.clip-dragged(seconds, pixels); }

@@ -642,6 +642,7 @@ export component App inherits Window {
                 vertical-stretch: 1;
                 project-name: root.project-name;
                 status: root.project-status;
+                transitions-jump-token: Editor.transitions-jump-token;
 
                 export-clicked => { root.export-clicked(); }
                 open-settings => { root.open-settings(); }
