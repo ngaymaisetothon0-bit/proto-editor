@@ -529,9 +529,21 @@ impl ExportPane {
         // chips took the whole app down at the first frame with nothing in
         // the log (issue #202). Not on Vulkan, whose queue the window
         // submits to from its own thread (#324); see `Monitor::off_thread`.
-        // None there or without a GPU, and the render then opens what it
-        // can.
-        let compositor = studio.host.monitor.off_thread();
+        // There the export opens a fresh device on the window's adapter
+        // instead - its own queue, so it never races the window's, and no
+        // new instance, which on Android finds no adapter at all and drops
+        // the export to GLES, whose readback hands back black. None there
+        // or without a GPU, and the render then opens what it can.
+        // On Android the export first tries a Vulkan device opened through
+        // the offscreen `SurfaceTexture` window (`Monitor::offscreen_compositor`):
+        // the window's GLES sibling hands back black frames on readback
+        // (wgpu-hal's Fake map), while Vulkan reads back.
+        let compositor = studio
+            .host
+            .monitor
+            .offscreen_compositor()
+            .or_else(|| studio.host.monitor.off_thread())
+            .or_else(|| studio.host.monitor.export_compositor());
         spawn(
             move || {
                 let job = job;

@@ -102,6 +102,12 @@ const LANE_SMALL: f32 = 44.0;
 /// enough that trimming it is a nudge rather than a fight.
 const LAYER_DURATION: f32 = 3.0;
 
+/// The largest GIF the Stickers page will take in: ten megabytes.
+/// Bundled stickers are 200 KB each, but a GIF downloaded from the
+/// web is usually one to five megabytes; ten is roomy without letting
+/// a huge file slow the probe, the thumbnail or the export.
+const MAX_MY_GIF_BYTES: u64 = 10 * 1024 * 1024;
+
 /// One media item's filmstrip, as the lanes tile it.
 pub struct Strip {
     /// Every sampled frame side by side.
@@ -384,6 +390,12 @@ pub const SHELF_KINDS: [PackageKind; 4] = [
     PackageKind::Transition,
 ];
 
+/// Entries built for a shelf at a time: a page of tiles, with more on
+/// request, so the first publish does not make a tile - and decode a
+/// card - for every one of 2,448 Motion effects (or 871 Zooms) before
+/// the first frame.
+const SHELF_PAGE: usize = 120;
+
 /// `name` under the home directory, as a path string; empty when there is
 /// no home to speak of, and the form then asks for a folder outright.
 ///
@@ -642,6 +654,12 @@ pub struct Models {
     /// The Stickers page's photo stickers, by group.
     pub stickers_emphasis: Rc<VecModel<StickerCardData>>,
     pub stickers_reaction: Rc<VecModel<StickerCardData>>,
+    pub stickers_callout: Rc<VecModel<StickerCardData>>,
+    pub stickers_celebration: Rc<VecModel<StickerCardData>>,
+    pub stickers_animated: Rc<VecModel<StickerCardData>>,
+    /// The Stickers page's user-added GIFs, rebuilt from the project's
+    /// bin on every publish (see `Studio::my_sticker_rows`).
+    pub stickers_mine: Rc<VecModel<StickerCardData>>,
     pub video_effects: Rc<VecModel<EffectData>>,
     pub audio_effects: Rc<VecModel<EffectData>>,
     /// The catalogue's shelves, one list per kind, and the shelf labels.
@@ -747,6 +765,10 @@ impl Models {
             media: Rc::new(VecModel::default()),
             stickers_emphasis: Rc::new(VecModel::default()),
             stickers_reaction: Rc::new(VecModel::default()),
+            stickers_callout: Rc::new(VecModel::default()),
+            stickers_celebration: Rc::new(VecModel::default()),
+            stickers_animated: Rc::new(VecModel::default()),
+            stickers_mine: Rc::new(VecModel::default()),
             video_effects: Rc::new(VecModel::default()),
             audio_effects: Rc::new(VecModel::default()),
             catalogue_effects: Rc::new(VecModel::default()),
@@ -838,6 +860,10 @@ pub struct Studio {
     /// What each effect library is showing, indexed the way `SHELF_KINDS`
     /// is: 0 filters, 1 effects, 2 audio.
     pub library: [LibraryView; 4],
+    /// How many entries of each library are in the model, indexed the
+    /// same way: a shelf is built a page at a time (see `SHELF_PAGE`),
+    /// and grows when the user asks for more.
+    library_shown: [usize; 4],
 
     // ── the edit ──
     pub session: Option<Session>,
@@ -858,6 +884,10 @@ pub struct Studio {
 
     // ── the bin ──
     pub media: crate::panes::media_bin::MediaBin,
+    /// A "My stickers" card's picture by media id, decoded once from
+    /// the GIF's first frame and reused, the way the bin keeps its
+    /// thumbs; cleared with the rest of the project's art.
+    my_sticker_thumbs: RefCell<HashMap<String, slint::Image>>,
     /// Decoded art by media id, and the ids a worker is decoding for.
     pub peaks: HashMap<String, Arc<Pyramid>>,
     /// Filmstrips by media id: the picture, how many frames are in it, one
@@ -970,6 +1000,10 @@ pub struct Studio {
     /// Bumped when the library should show its Templates page: the launch
     /// screen's "From template" was used. See `Editor.templates-jump-token`.
     pub templates_jump: i32,
+    /// Bumped when the library should show its Transitions page: a cut on
+    /// the timeline was tapped, naming the cut a transition goes on. See
+    /// `Editor.transitions-jump-token`.
+    pub transitions_jump: i32,
     /// A look being shown before it is laid down: the filter's id. It is
     /// drawn into the frames the monitor asks for as a layer over the whole
     /// picture, and nowhere else - the timeline does not have it until the
@@ -1028,6 +1062,11 @@ pub struct Studio {
     /// while they were, which makes for another round when this one ends.
     cards_busy: bool,
     cards_again: bool,
+    /// Cards still to draw that no shelf in view shows: a fresh install
+    /// has 12,524 of them, and drawing them all at once is what starves
+    /// the window's GPU. They are drawn a chunk at a time, after the
+    /// shelves in view (see `plan_cards`).
+    cards_deferred: Vec<concat_host::cards::Card>,
     /// The watch on the user's effects folder: a poll every couple of
     /// seconds of what is in it, cheaper than a file-system watcher and
     /// one dependency fewer, at a cost nobody will notice.
@@ -1256,9 +1295,11 @@ fn shelves(
     look_art: &std::cell::RefCell<HashMap<String, slint::Image>>,
     card_paths: &HashMap<String, std::path::PathBuf>,
     keep: impl Fn(&concat_effects::catalogue::Package) -> bool,
-) -> (Vec<SharedString>, Vec<CatalogueEntryData>) {
+    limit: usize,
+) -> (Vec<SharedString>, Vec<CatalogueEntryData>, usize) {
     let mut groups: Vec<String> = Vec::new();
     let mut entries = Vec::new();
+    let mut total = 0;
     let query = view.query.trim().to_lowercase();
     for package in Catalogue::builtin().of_kind(kind) {
         let meta = &package.manifest.effect;
@@ -1306,6 +1347,12 @@ fn shelves(
         if !shown {
             continue;
         }
+        total += 1;
+        // Past the page: counted, not built, so no tile - and no card
+        // decode - is made for an entry nobody has scrolled to.
+        if entries.len() >= limit {
+            continue;
+        }
         let art = package_art(package, look_art, card_paths);
         entries.push(CatalogueEntryData {
             id: meta.id.as_str().into(),
@@ -1320,6 +1367,7 @@ fn shelves(
     (
         groups.into_iter().map(SharedString::from).collect(),
         entries,
+        total,
     )
 }
 
@@ -1416,6 +1464,11 @@ struct ShelfStamp {
     lang: String,
     views: Vec<(String, i32, bool, String)>,
     favourites: Vec<String>,
+    /// Entries in the model per shelf, and entries the view matches
+    /// in all: the stamp changes when either does, so a "show more"
+    /// rebuilds the shelves and the counts stay honest.
+    shown: [usize; 4],
+    totals: [usize; 4],
 }
 
 /// The built-in colour package's id; see `adjust_rows` and `Studio::adjust_set`.
@@ -2451,6 +2504,20 @@ fn label_of(id: &str) -> String {
         .join(" ")
 }
 
+/// The clip on `clip`'s own track whose end meets `clip`'s start: the
+/// clip a transition into `clip` dissolves from. Within half a frame, the
+/// same tolerance the trim and snap use for a shared edge.
+fn outgoing_clip<'a>(clips: &'a [Arc<Clip>], clip: &Clip, frame: f64) -> Option<&'a Clip> {
+    clips
+        .iter()
+        .find(|other| {
+            other.id != clip.id
+                && other.track_id == clip.track_id
+                && (other.start + other.duration - clip.start).abs() < frame / 2.0
+        })
+        .map(|other| other.as_ref())
+}
+
 impl Studio {
     /// A window with nothing open: the launch screen, with the recents list
     /// read off disk.
@@ -2480,6 +2547,7 @@ impl Studio {
         let mut studio = Self {
             prefs,
             library: Default::default(),
+            library_shown: [SHELF_PAGE; 4],
             session: None,
             echo: None,
             empty: Project::new(),
@@ -2488,6 +2556,7 @@ impl Studio {
             main_watchdog: slint::Timer::default(),
             last_main_tick: std::time::Instant::now(),
             media: crate::panes::media_bin::MediaBin::default(),
+            my_sticker_thumbs: RefCell::new(HashMap::new()),
             peaks: HashMap::new(),
             strips: HashMap::new(),
             windows: HashMap::new(),
@@ -2539,6 +2608,7 @@ impl Studio {
             inspector_jump: (0, "", ""),
             media_jump: 0,
             templates_jump: 0,
+            transitions_jump: 0,
             audition: None,
             revision: 0,
             flat: None,
@@ -2552,6 +2622,7 @@ impl Studio {
             cards_drawn: 0,
             cards_busy: false,
             cards_again: false,
+            cards_deferred: Vec::new(),
             packages_watch: slint::Timer::default(),
             packages_seen: 0,
             packages_pending: None,
@@ -2680,6 +2751,7 @@ impl Studio {
         self.window_pending.clear();
         self.waves.borrow_mut().clear();
         self.media.thumbs.clear();
+        self.my_sticker_thumbs.get_mut().clear();
     }
 
     pub fn ask_remove_track(&mut self, row: i32) {
@@ -4261,6 +4333,34 @@ impl Studio {
                     row: 0,
                 })
             }
+            // A GIF the user added to the Stickers page: the media id
+            // rides where a bundled sticker's id would, behind
+            // `my-sticker:`, and the kind and length come from the media
+            // item itself, the way the bin's `media:` arm does.
+            "my-sticker" => {
+                let item = self
+                    .project()
+                    .media
+                    .iter()
+                    .find(|item| item.id == id)?;
+                Some(DropPlan {
+                    kind: match item.kind {
+                        model::MediaKind::Audio => ClipKind::Audio,
+                        model::MediaKind::Image => ClipKind::Image,
+                        model::MediaKind::Video => ClipKind::Video,
+                    },
+                    label: item.name.clone(),
+                    media: format!("my-sticker:{id}"),
+                    start: 0.0,
+                    duration: if item.kind == model::MediaKind::Image {
+                        LAYER_DURATION
+                    } else {
+                        item.duration.unwrap_or(5.0) as f32
+                    }
+                    .max(MIN_DURATION),
+                    row: 0,
+                })
+            }
             // A sound from the Audio page: not in the bin yet, so its card
             // rides in `media` behind `sound:`, and the drop imports it.
             "sound" => {
@@ -4432,6 +4532,10 @@ impl Studio {
             self.place_sticker(id, Some(track_id), f64::from(plan.start), &plan.label);
             return;
         }
+        if let Some(id) = plan.media.strip_prefix("my-sticker:") {
+            self.place_my_sticker(id, Some(track_id), f64::from(plan.start), &plan.label);
+            return;
+        }
         let created = if plan.kind == ClipKind::Text {
             self.add_title(
                 Some(track_id),
@@ -4491,6 +4595,10 @@ impl Studio {
         }
         if let Some(id) = plan.media.strip_prefix("sticker:") {
             self.place_sticker(id, None, start, &plan.label);
+            return;
+        }
+        if let Some(id) = plan.media.strip_prefix("my-sticker:") {
+            self.place_my_sticker(id, None, start, &plan.label);
             return;
         }
         let created = if plan.kind == ClipKind::Text {
@@ -4616,6 +4724,242 @@ impl Studio {
         }
     }
 
+    /// A GIF the user added to the Stickers page, placed the way a bundled
+    /// sticker is: cut onto `track_id` at `start`, or at `start` on the
+    /// first lane with room. It is already imported into the bin — the
+    /// shelf is built from the bin — so there is nothing to copy or probe.
+    /// Selects what it made. A media item removed from the bin since the
+    /// shelf was built notifies and rebuilds the shelf instead of placing
+    /// a clip to nothing.
+    fn place_my_sticker(
+        &mut self,
+        media_id: &str,
+        track_id: Option<String>,
+        start: f64,
+        _label: &str,
+    ) {
+        if !self
+            .project()
+            .media
+            .iter()
+            .any(|item| item.id == media_id)
+        {
+            self.notify(&t("stickers.myGifGone"), true);
+            return;
+        }
+        let created = match track_id {
+            Some(track_id) => self.apply(Command::AddClip {
+                media_id: media_id.to_owned(),
+                track_id,
+                start,
+                ripple: true,
+            }),
+            None => self.apply(Command::AddClipAtFirstFree {
+                media_id: media_id.to_owned(),
+                start,
+            }),
+        };
+        if let Some(id) = created {
+            self.selection = vec![id];
+        }
+    }
+
+    /// Takes picked GIF files onto the Stickers page's "My stickers"
+    /// shelf: each valid one is copied into the project's `stickers/`
+    /// folder under a name nothing else uses, probed, and imported into
+    /// the bin, from which the shelf is built. Invalid files are reported
+    /// and skipped; the rest still land. Nothing is re-encoded: a
+    /// downloaded GIF keeps the bytes its author made, and ffmpeg plays
+    /// it as specified.
+    pub fn add_my_gifs(&mut self, paths: Vec<std::path::PathBuf>) {
+        let Some(project) = self
+            .session
+            .as_ref()
+            .map(|session| std::path::PathBuf::from(session.path()))
+        else {
+            self.notify(&t("stickers.openProjectFirst"), true);
+            return;
+        };
+        let folder = project.join("stickers");
+        let mut added = 0usize;
+        let mut failures: Vec<String> = Vec::new();
+        for path in paths {
+            match self.adopt_my_gif(&path, &folder) {
+                Ok(()) => added += 1,
+                Err(error) => failures.push(error),
+            }
+        }
+        if let Some(error) = failures.first() {
+            self.notify(error, true);
+        } else if added > 0 {
+            self.notify(
+                &if added == 1 {
+                    t("stickers.myGifAddedOne")
+                } else {
+                    tf("stickers.myGifAddedMany", &[&added])
+                },
+                false,
+            );
+        }
+    }
+
+    /// One picked file onto the shelf: validates it, copies it into the
+    /// project's `stickers/` folder under a name nothing else uses, probes
+    /// the copy, and imports it. The name is the file's own stem; a stem
+    /// taken by a bundled sticker, or by a different file, gains a number.
+    fn adopt_my_gif(
+        &mut self,
+        path: &std::path::Path,
+        folder: &std::path::Path,
+    ) -> Result<(), String> {
+        let bytes = Self::read_my_gif(path)?;
+        let stem = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .filter(|stem| !stem.is_empty())
+            .unwrap_or_else(|| "gif".to_owned());
+        // A stem a bundled sticker owns is never used as-is: `adopt_sticker`
+        // rewrites a file of that name when its bytes differ, which would
+        // destroy the user's GIF the next time the bundled sticker is used.
+        let mut n = if concat_host::stickers::by_id(&stem).is_some() {
+            2
+        } else {
+            1
+        };
+        let mut target = if n == 1 {
+            folder.join(format!("{stem}.gif"))
+        } else {
+            folder.join(format!("{stem}-{n}.gif"))
+        };
+        // A name already taken by different bytes gains a number; the same
+        // bytes mean the same file, re-added, and the copy is reused.
+        while target.exists()
+            && std::fs::read(&target).ok().as_deref() != Some(bytes.as_slice())
+        {
+            n += 1;
+            target = folder.join(format!("{stem}-{n}.gif"));
+        }
+        if !target.exists() {
+            std::fs::create_dir_all(folder)
+                .and_then(|()| std::fs::write(&target, &bytes))
+                .map_err(|error| format!("{}: {error}", target.display()))?;
+        }
+        let target_text = target.to_string_lossy().into_owned();
+        let summary = match concat_host::media::probe(&target_text) {
+            Ok(summary) => summary,
+            Err(error) => {
+                // A copy that does not probe is not left behind for the
+                // shelf, or the bin, to trip over.
+                let _ = std::fs::remove_file(&target);
+                return Err(crate::host::probe_error(&error));
+            }
+        };
+        let mut item = summary.to_new_media();
+        // The probe knows a still's size; the embedded file's own header
+        // is the fallback when it does not.
+        if item.width.is_none() || item.height.is_none() {
+            if let Ok(image) = image::load_from_memory(&bytes) {
+                item.width = Some(image.width());
+                item.height = Some(image.height());
+            }
+        }
+        item.name = target
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| format!("{stem}.gif"));
+        let created = self.apply(Command::AddMedia { item });
+        let _ = created
+            .or_else(|| {
+                self.project()
+                    .media
+                    .iter()
+                    .find(|item| item.path == target_text)
+                    .map(|item| item.id.clone())
+            })
+            .ok_or_else(|| format!("could not add GIF: {}", target.display()))?;
+        Ok(())
+    }
+
+    /// A picked file's bytes as a GIF the shelf can take: the right magic,
+    /// at most ten megabytes, and the `image` crate reads a first frame
+    /// with a size. The probe of the copy is the second gate (see
+    /// `adopt_my_gif`); this one keeps a non-GIF, or a truncated one, out
+    /// before anything is copied.
+    fn read_my_gif(path: &std::path::Path) -> Result<Vec<u8>, String> {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        let size = std::fs::metadata(path)
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
+        if size > MAX_MY_GIF_BYTES {
+            return Err(tf("stickers.gifTooBig", &[&name]));
+        }
+        let bytes = std::fs::read(path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        if bytes.len() as u64 > MAX_MY_GIF_BYTES {
+            return Err(tf("stickers.gifTooBig", &[&name]));
+        }
+        let is_gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
+        let sized = is_gif
+            && image::load_from_memory(&bytes)
+                .is_ok_and(|image| image.width() > 0 && image.height() > 0);
+        if !sized {
+            return Err(tf("stickers.gifInvalid", &[&name]));
+        }
+        Ok(bytes)
+    }
+
+    /// The "My stickers" shelf, rebuilt from the project's bin on every
+    /// publish: every GIF the user added into the project's `stickers/`
+    /// folder. Bundled stickers adopted into the same folder are not
+    /// listed — their stems are registry ids. A card's picture is decoded
+    /// once from the GIF's first frame and cached by media id, the way the
+    /// bin keeps its thumbs; `sync` only writes rows that changed, so an
+    /// unchanged shelf costs the filter and nothing else.
+    fn my_sticker_rows(&self) -> Vec<StickerCardData> {
+        let Some(session) = self.session.as_ref() else {
+            return Vec::new();
+        };
+        let folder = std::path::PathBuf::from(session.path()).join("stickers");
+        let mut thumbs = self.my_sticker_thumbs.borrow_mut();
+        self.project()
+            .media
+            .iter()
+            .filter(|item| {
+                let path = std::path::Path::new(&item.path);
+                path.starts_with(&folder)
+                    && path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("gif"))
+                    && path.file_stem().is_some_and(|stem| {
+                        concat_host::stickers::by_id(&stem.to_string_lossy()).is_none()
+                    })
+            })
+            .map(|item| {
+                let image = thumbs
+                    .entry(item.id.clone())
+                    .or_insert_with(|| {
+                        concat_host::media::read_bytes(&item.path)
+                            .ok()
+                            .map(|bytes| crate::sticker_image(&bytes))
+                            .unwrap_or_default()
+                    })
+                    .clone();
+                StickerCardData {
+                    id: item.id.clone().into(),
+                    label: std::path::Path::new(&item.path)
+                        .file_stem()
+                        .map(|stem| stem.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| item.name.clone())
+                        .into(),
+                    image,
+                }
+            })
+            .collect()
+    }
+
     /// The bin's id for a bundled sticker in this project: its copy in the
     /// project's `stickers/` folder, made and imported when it is not there
     /// yet. A copy whose bytes differ from the bundled ones - an older
@@ -4630,7 +4974,7 @@ impl Studio {
             .map(|session| std::path::PathBuf::from(session.path()))
             .ok_or_else(|| t("stickers.openProjectFirst"))?;
         let folder = project.join("stickers");
-        let target = folder.join(format!("{id}.png"));
+        let target = folder.join(sticker.file);
         let target_text = target.to_string_lossy().into_owned();
         if let Some(item) = self
             .project()
@@ -4646,7 +4990,7 @@ impl Studio {
                 .map_err(|error| format!("{}: {error}", target.display()))?;
         }
         let mut item = concat_host::media::probe(&target_text).map(|summary| summary.to_new_media())?;
-        // The probe knows a still's size; the embedded PNG's own header
+        // The probe knows a still's size; the embedded file's own header
         // is the fallback when it does not.
         if item.width.is_none() || item.height.is_none() {
             if let Ok(image) = image::load_from_memory(sticker.bytes) {
@@ -4654,7 +4998,10 @@ impl Studio {
                 item.height = Some(image.height());
             }
         }
-        item.name = format!("{label}.png");
+        item.name = format!(
+            "{label}.{}",
+            sticker.file.rsplit('.').next().unwrap_or("png")
+        );
         let created = self.apply(Command::AddMedia { item });
         created
             .or_else(|| {
@@ -4808,16 +5155,7 @@ impl Studio {
     /// nothing is adjacent, which is when a transition has nothing to
     /// dissolve from.
     fn outgoing_of(&self, clip: &Clip) -> Option<&Clip> {
-        let frame = self.frame_seconds();
-        self.timeline()
-            .clips
-            .iter()
-            .find(|other| {
-                other.id != clip.id
-                    && other.track_id == clip.track_id
-                    && (other.start + other.duration - clip.start).abs() < frame / 2.0
-            })
-            .map(|other| other.as_ref())
+        outgoing_clip(&self.timeline().clips, clip, self.frame_seconds())
     }
 
     /// One frame of the active timeline, in seconds - the same tolerance
@@ -4922,6 +5260,36 @@ impl Studio {
         });
         self.selection.clear();
         self.transition_selected = Some(clip_id.to_owned());
+    }
+
+    /// A tap on the cut into `clip_id`: the cut the tap names, if clips
+    /// meet on both sides of it. The incoming clip is selected, so the
+    /// transition the picker applies lands on this cut, and the
+    /// Transitions picker is opened for it. Otherwise the tap says why
+    /// there is no cut to put a transition on.
+    pub fn cut_tapped(&mut self, clip_id: &str) {
+        let Some(clip) = self.clip(clip_id).cloned() else {
+            return;
+        };
+        if self.locked(&clip.track_id) {
+            return;
+        }
+        let Some(outgoing) = self.outgoing_of(&clip) else {
+            self.notify(&t("studio.noClipOnOtherSide"), true);
+            return;
+        };
+        if !clip.kind.is_visual() || !outgoing.kind.is_visual() {
+            self.notify(&t("studio.selectVideoImageClip"), true);
+            return;
+        }
+        if self.transition_duration(&clip, 0.5).is_none() {
+            self.notify(&t("studio.noRoomForTransition"), true);
+            return;
+        }
+        self.flush_commit();
+        self.selection = vec![clip_id.to_owned()];
+        self.transition_selected = None;
+        self.transitions_jump += 1;
     }
 
     /// The clip whose incoming transition is selected: the one picked on
@@ -9775,6 +10143,11 @@ impl Studio {
     /// the missing ones on a thread of their own, on a compositor sharing
     /// the monitor's device - or, while a round is drawing already, asks
     /// for another when it ends.
+    /// How many deferred cards one round draws: a fresh install has
+    /// 12,524 to draw, and a round of all of them is what starves the
+    /// window's GPU while the user is working.
+    const CARD_CHUNK: usize = 256;
+
     fn plan_cards(&mut self) {
         let dir = Self::cards_dir(&self.host.dirs);
         let cards = concat_host::cards::cards(Catalogue::builtin(), &dir);
@@ -9792,14 +10165,106 @@ impl Studio {
             self.cards_again = true;
             return;
         }
+        // The shelves in view first: their cards are the ones the user
+        // is looking at. The rest wait in `cards_deferred` and are
+        // drawn a chunk at a time as rounds finish (see `cards_arrived`),
+        // so a fresh install does not spend its first minutes drawing
+        // cards for shelves nobody has opened.
+        let visible = self.visible_card_ids();
+        let (mut now, mut later): (Vec<_>, Vec<_>) = missing
+            .into_iter()
+            .partition(|card| visible.contains(&card.id));
+        // Past the chunk: deferred, not dropped - a truncate here
+        // would lose those cards, and they would never be drawn.
+        if now.len() > Self::CARD_CHUNK {
+            let rest = now.split_off(Self::CARD_CHUNK);
+            later.extend(rest);
+        }
+        if now.is_empty() {
+            now = later.drain(..later.len().min(Self::CARD_CHUNK)).collect();
+        }
+        self.cards_deferred = later;
+        self.start_card_round(&dir, now);
+    }
+
+    /// The package ids the shelves in view show, by kind: the current
+    /// group of each library (or the whole kind when the view is a
+    /// search, a category, favourites, or the ungrouped all-items view).
+    /// The group order is the one `shelves` files entries under - the
+    /// first category the catalogue shows for the kind - kept in step
+    /// with it by hand.
+    fn visible_card_ids(&self) -> std::collections::HashSet<String> {
+        let mut ids = std::collections::HashSet::new();
+        for (index, kind) in SHELF_KINDS.iter().enumerate() {
+            let view = &self.library[index];
+            let keep = |package: &concat_effects::catalogue::Package| {
+                if *kind == PackageKind::Filter {
+                    !is_lut(package)
+                } else {
+                    true
+                }
+            };
+            if view.favourites
+                || !view.query.trim().is_empty()
+                || !view.category.is_empty()
+                || view.group < 0
+            {
+                for package in Catalogue::builtin().of_kind(*kind) {
+                    if keep(package) {
+                        ids.insert(package.id().to_owned());
+                    }
+                }
+                continue;
+            }
+            let mut groups: Vec<String> = Vec::new();
+            for package in Catalogue::builtin().of_kind(*kind) {
+                let meta = &package.manifest.effect;
+                if meta.id == ADJUST_ID || !keep(package) {
+                    continue;
+                }
+                let category = if meta.category.is_empty() {
+                    "Other".to_owned()
+                } else {
+                    meta.category.clone()
+                };
+                if !groups.contains(&category) {
+                    groups.push(category);
+                }
+            }
+            let Some(group) = groups.get(view.group as usize) else {
+                continue;
+            };
+            for package in Catalogue::builtin().of_kind(*kind) {
+                let meta = &package.manifest.effect;
+                if meta.id == ADJUST_ID || !keep(package) {
+                    continue;
+                }
+                let category = if meta.category.is_empty() {
+                    "Other"
+                } else {
+                    meta.category.as_str()
+                };
+                if category == group {
+                    ids.insert(package.id().to_owned());
+                }
+            }
+        }
+        ids
+    }
+
+    /// Draws `cards` on a thread of their own, so not on the window's
+    /// device on Vulkan (#324).
+    fn start_card_round(&mut self, dir: &std::path::Path, cards: Vec<concat_host::cards::Card>) {
+        if cards.is_empty() {
+            return;
+        }
         self.cards_busy = true;
-        // On a thread of its own, so not on the window's device on Vulkan
-        // (#324).
+        let dir = dir.to_owned();
         let compositor = self.host.monitor.off_thread();
         let spawned = std::thread::Builder::new()
             .name("concat cards".to_owned())
             .spawn(move || {
-                concat_host::cards::draw_all(&dir, &missing, compositor, |ids, done| {
+                concat_host::cards::draw_all(&dir, &cards, compositor, |ids, done| {
                     crate::host::on_ui(move |studio, _, _| studio.cards_arrived(ids, done));
                 });
             });
@@ -9824,6 +10289,16 @@ impl Studio {
             self.cards_busy = false;
             if std::mem::take(&mut self.cards_again) {
                 self.plan_cards();
+            } else if !self.cards_deferred.is_empty() {
+                // The next chunk of the shelves nobody has opened yet.
+                // The catalogue did not change, so no re-plan: the
+                // deferred list is still the missing cards.
+                let chunk: Vec<_> = self
+                    .cards_deferred
+                    .drain(..self.cards_deferred.len().min(Self::CARD_CHUNK))
+                    .collect();
+                let dir = Self::cards_dir(&self.host.dirs);
+                self.start_card_round(&dir, chunk);
             }
         }
     }
@@ -10394,6 +10869,10 @@ impl Studio {
                             .as_ref()
                             .map(|transition| transition.duration as f32)
                             .unwrap_or(0.0),
+                        cut_before: clip.kind.is_visual()
+                            && self
+                                .outgoing_of(clip)
+                                .is_some_and(|other| other.kind.is_visual()),
                         fade_in: clip.fade_in as f32,
                         fade_out: clip.fade_out as f32,
                         volume: clip.volume as f32,
@@ -10730,6 +11209,28 @@ impl Studio {
         if let Some(view) = self.library_at(shelf) {
             view.query = text.to_owned();
         }
+        self.library_shown_reset(shelf);
+    }
+
+    /// A shelf shows one more page of entries.
+    pub fn library_show_more(&mut self, shelf: i32) {
+        if let Some(index) = self.library_index(shelf) {
+            self.library_shown[index] = self.library_shown[index].saturating_add(SHELF_PAGE);
+        }
+    }
+
+    /// Back to the first page: a changed view is a new list, not a
+    /// continuation of the one that was scrolled through.
+    fn library_shown_reset(&mut self, shelf: i32) {
+        if let Some(index) = self.library_index(shelf) {
+            self.library_shown[index] = SHELF_PAGE;
+        }
+    }
+
+    /// A shelf number as an index into `library`, or nothing when it
+    /// names no shelf.
+    fn library_index(&self, shelf: i32) -> Option<usize> {
+        (shelf >= 0 && (shelf as usize) < self.library.len()).then_some(shelf as usize)
     }
 
     /// A shelf was picked. Typing and then picking a shelf means the shelf,
@@ -10742,6 +11243,7 @@ impl Studio {
             view.query.clear();
             view.favourites = false;
         }
+        self.library_shown_reset(shelf);
     }
 
     /// A category pill was picked.
@@ -10752,6 +11254,7 @@ impl Studio {
             view.query.clear();
             view.favourites = false;
         }
+        self.library_shown_reset(shelf);
     }
 
     /// The star chip. Turning it on clears the query for the same reason
@@ -10762,6 +11265,7 @@ impl Studio {
             view.favourites = on;
             view.query.clear();
         }
+        self.library_shown_reset(shelf);
     }
 
     /// Star or unstar a package, and remember it. Not per library: a star is
@@ -12512,7 +13016,7 @@ impl Studio {
         // through, so they are rebuilt here and `sync` makes an unchanged
         // one a no-op.
         let starred = &self.prefs.favourites;
-        let stamp = ShelfStamp {
+        let mut stamp = ShelfStamp {
             catalogue: std::ptr::from_ref(Catalogue::builtin()) as usize,
             cards: self.cards_drawn,
             lang: i18n::current(),
@@ -12529,18 +13033,27 @@ impl Studio {
                 })
                 .collect(),
             favourites: starred.clone(),
+            shown: self.library_shown,
+            totals: self
+                .shelf_stamp
+                .borrow()
+                .as_ref()
+                .map(|held| held.totals)
+                .unwrap_or([0; 4]),
         };
         if self.shelf_stamp.borrow().as_ref() != Some(&stamp) {
             // The looks made from tables are the Adjustments page's, not
             // the Filters page's.
-            let (groups, entries) = shelves(
+            let (groups, entries, total) = shelves(
                 SHELF_KINDS[0],
                 &self.library[0],
                 starred,
                 &self.look_art,
                 &self.card_paths,
                 |package| !is_lut(package),
+                self.library_shown[0],
             );
+            stamp.totals[0] = total;
             sync(&models.filter_groups, groups);
             sync(&models.catalogue_filters, entries);
             // Every one of them, on every shelf: the user's own tables
@@ -12549,13 +13062,14 @@ impl Studio {
                 group: -1,
                 ..LibraryView::default()
             };
-            let (_, entries) = shelves(
+            let (_, entries, _) = shelves(
                 SHELF_KINDS[0],
                 &every,
                 starred,
                 &self.look_art,
                 &self.card_paths,
                 is_lut,
+                usize::MAX,
             );
             sync(&models.catalogue_luts, entries);
             sync(&models.templates, self.template_cards());
@@ -12565,47 +13079,62 @@ impl Studio {
                     .map(|package| package_art(package, &self.look_art, &self.card_paths))
                     .unwrap_or_default(),
             );
-            let (groups, entries) = shelves(
+            let (groups, entries, total) = shelves(
                 SHELF_KINDS[1],
                 &self.library[1],
                 starred,
                 &self.look_art,
                 &self.card_paths,
                 |_| true,
+                self.library_shown[1],
             );
+            stamp.totals[1] = total;
             sync(&models.effect_groups, groups);
             sync(&models.catalogue_effects, entries);
-            let (groups, entries) = shelves(
+            let (groups, entries, total) = shelves(
                 SHELF_KINDS[2],
                 &self.library[2],
                 starred,
                 &self.look_art,
                 &self.card_paths,
                 |_| true,
+                self.library_shown[2],
             );
+            stamp.totals[2] = total;
             sync(&models.audio_groups, groups);
             sync(&models.catalogue_audio, entries);
-            let (groups, entries) = shelves(
+            let (groups, entries, total) = shelves(
                 SHELF_KINDS[3],
                 &self.library[3],
                 starred,
                 &self.look_art,
                 &self.card_paths,
                 |_| true,
+                self.library_shown[3],
             );
+            stamp.totals[3] = total;
             sync(&models.transition_groups, groups);
             sync(&models.catalogue_transitions, entries);
             *self.shelf_stamp.borrow_mut() = Some(stamp);
         }
+        let totals = self
+            .shelf_stamp
+            .borrow()
+            .as_ref()
+            .map(|held| held.totals)
+            .unwrap_or([0; 4]);
         sync(
             &models.library_views,
             self.library
                 .iter()
-                .map(|view| LibraryViewData {
+                .enumerate()
+                .map(|(index, view)| LibraryViewData {
                     query: view.query.as_str().into(),
                     group: view.group,
                     favourites: view.favourites,
                     category: view.category.as_str().into(),
+                    shown: self.library_shown[index] as i32,
+                    total: totals[index] as i32,
                 })
                 .collect(),
         );
@@ -12705,6 +13234,7 @@ impl Studio {
         // counted on its own shelf under Generated. See MediaBin::shows.
         let items = &self.project().media;
         sync(&models.media, self.media.rows(self));
+        sync(&models.stickers_mine, self.my_sticker_rows());
         let imported = |kind: Option<model::MediaKind>| {
             items
                 .iter()
@@ -12731,6 +13261,7 @@ impl Studio {
         editor.set_media_filter(self.media.filter);
         editor.set_media_jump_token(self.media_jump);
         editor.set_templates_jump_token(self.templates_jump);
+        editor.set_transitions_jump_token(self.transitions_jump);
         editor.set_importing(false);
 
         let (width, height) = self.output_size();
@@ -14602,5 +15133,45 @@ mod tests {
                 -concat_project::model::ranges::MAX_OFFSET
             )
         );
+    }
+
+    /// The clip a transition dissolves from is the one on the same track
+    /// whose end meets the incoming clip's start: a gap, another track,
+    /// or an edge past half a frame away is no cut at all. This is the
+    /// lookup the cut button and `apply_transition_to_clip` both read.
+    #[test]
+    fn a_transition_dissolves_from_the_clip_ending_at_the_cut() {
+        use concat_project::model::{Clip, ClipKind};
+        use std::sync::Arc;
+        use super::outgoing_clip;
+        let frame = 1.0 / 30.0;
+        let a = Arc::new(Clip::blank("a", "t", ClipKind::Video, "a", 0.0, 2.0));
+        let b = Arc::new(Clip::blank("b", "t", ClipKind::Video, "b", 2.0, 2.0));
+        let clips = vec![a.clone(), b.clone()];
+        // B's cut dissolves from A; A starts the track, so nothing is
+        // before it.
+        assert_eq!(
+            outgoing_clip(&clips, &b, frame).map(|c| c.id.as_str()),
+            Some("a")
+        );
+        assert!(outgoing_clip(&clips, &a, frame).is_none());
+        // A gap, and a clip on another track, are no cut.
+        let gapped = Arc::new(Clip::blank("g", "t", ClipKind::Video, "g", 3.0, 1.0));
+        let clips = vec![a.clone(), gapped.clone()];
+        assert!(outgoing_clip(&clips, &gapped, frame).is_none());
+        let other = Arc::new(Clip::blank("o", "u", ClipKind::Video, "o", 2.0, 1.0));
+        let clips = vec![a.clone(), other.clone()];
+        assert!(outgoing_clip(&clips, &other, frame).is_none());
+        // Within half a frame still meets; past it does not.
+        let near =
+            Arc::new(Clip::blank("n", "t", ClipKind::Video, "n", 2.0 + frame / 4.0, 1.0));
+        let clips = vec![a.clone(), near.clone()];
+        assert_eq!(
+            outgoing_clip(&clips, &near, frame).map(|c| c.id.as_str()),
+            Some("a")
+        );
+        let far = Arc::new(Clip::blank("f", "t", ClipKind::Video, "f", 2.0 + frame, 1.0));
+        let clips = vec![a.clone(), far.clone()];
+        assert!(outgoing_clip(&clips, &far, frame).is_none());
     }
 }
