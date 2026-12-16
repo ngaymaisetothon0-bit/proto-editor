@@ -197,6 +197,30 @@ fn main() {
 
     let mut config = Config::new(&whisper_root);
 
+    // Android cross-compile from a Windows host: the `cmake` crate only
+    // passes -DCMAKE_C_COMPILER on Windows for MSVC targets, so for Android
+    // it never passes a compiler, and the NDK toolchain file does not set
+    // one here (CMake fails with "CMAKE_C_COMPILER not set,
+    // after EnableLanguage"). Set the NDK clang explicitly from ANDROID_NDK.
+    if target.contains("android") {
+        if let Ok(ndk) = env::var("ANDROID_NDK") {
+            let ndk = ndk.replace('\\', "/");
+            let clang_bin = format!("{ndk}/toolchains/llvm/prebuilt/windows-x86_64/bin");
+            // The compiler is named after the target triple (aarch64- or
+            // x86_64-linux-android34-clang); derive it from TARGET so both
+            // the phone (ARM64) and the emulator (x86_64) build.
+            let arch = target.split('-').next().unwrap_or("aarch64");
+            config.define(
+                "CMAKE_C_COMPILER",
+                format!("{clang_bin}/{arch}-linux-android34-clang.cmd"),
+            );
+            config.define(
+                "CMAKE_CXX_COMPILER",
+                format!("{clang_bin}/{arch}-linux-android34-clang++.cmd"),
+            );
+        }
+    }
+
     config
         .profile("Release")
         .define("BUILD_SHARED_LIBS", if backend_dl { "ON" } else { "OFF" })
@@ -219,7 +243,10 @@ fn main() {
         config.define("GGML_CPU_ALL_VARIANTS", "OFF");
     }
 
-    if cfg!(target_os = "windows") {
+    // NB: check the TARGET, not the host: when cross-compiling for Android
+    // from Windows, /utf-8 (an MSVC flag) breaks clang++ ("no such file or
+    // directory: /utf-8") and advapi32 does not exist on Android.
+    if target.contains("windows") {
         config.cxxflag("/utf-8");
         println!("cargo:rustc-link-lib=advapi32");
     }
